@@ -202,6 +202,42 @@ await loadPreset('t5');
   out.t5smoke = r;
 }
 
+/* ---- doğrudan besleme: RST → UVW kontaktörsüz → motor döner + directFeed ---- */
+await loadPreset('t4');
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    kka.A.clearWires();
+    // R→U, S→V, T→W: kontaktör yok, motor doğrudan besleniyor
+    kka.A.clickTerminal('sup.R'); kka.A.clickTerminal('sup.U');
+    kka.A.clickTerminal('sup.S'); kka.A.clickTerminal('sup.V');
+    kka.A.clickTerminal('sup.T'); kka.A.clickTerminal('sup.W');
+    await new Promise((res) => setTimeout(res, 500));
+    const s = kka.getState();
+    const direct = { run: s.sim?.motor.running, directFeed: s.sim?.motor.directFeed, c1: s.sim?.dev.contactors.c1 };
+    kka.A.clearWires();
+    await new Promise((res) => setTimeout(res, 300));
+    return direct;
+  });
+  out.directFeed = r; // beklenen: {run:true, directFeed:true, c1:false}
+}
+
+/* ---- kontaktörlü besleme: motor döner ama directFeed false ---- */
+await loadPreset('t5');
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    kka.A.pressButton('b2');
+    await new Promise((res) => setTimeout(res, 500));
+    const s = kka.getState();
+    const viaContactor = { run: s.sim?.motor.running, directFeed: s.sim?.motor.directFeed, c1: s.sim?.dev.contactors.c1 };
+    kka.A.releaseButton('b2');
+    await new Promise((res) => setTimeout(res, 300));
+    return viaContactor;
+  });
+  out.contactorFeed = r; // beklenen: {run:true, directFeed:false, c1:true}
+}
+
 /* ---- motor faz dizileri: ileri / geri / tekrarlı faz / eksik faz (sentezik) ---- */
 {
   const r = await page.evaluate(async () => {

@@ -56,7 +56,8 @@ tek tıkla panoya kurulur.
 - **Kablo çekme** — 5 renkli palet; TTR (güç) kablosu kalın çizilir, ~120 birim
   yakınındaki güç ucunu otomatik yakalar; yol stili **Asılı / Düz / Yumuşak**.
 - **Canlı çözücü** — lambalar, K1–K4 kontaktörleri, d1 röle, ZR sayacı (düz/ters),
-  termik aşırı yük, kısa devre tespiti, motor yönü ve faz kayıpları.
+  termik aşırı yük, kısa devre tespiti, motor yönü, faz kayıpları ve kontaktörsüz
+  motor besleme uyarısı.
 - **Sentezlenen sesler** — kontaktör çakması, motor uğultusu, termik/short-circuit
   sesleri Web Audio ile kod içinde; `public/sounds/*.wav` konursa dosyalar kullanılır.
 - **Kayıt** — tarayıcı + sunucu; JSON dışa/içe aktarma.

@@ -33,10 +33,21 @@ function renderTelemetry(sim: SimOutput | null, zr: ZrConf) {
 
   // 1. Motor Telemetrisi
   if (sim.motor.running) {
+    const direct = sim.motor.directFeed;
     pills.push(
-      <div key="motor" className="telemetryPill success">
-        <span className="pulseDot" />
-        <span>Motor: Çalışıyor ({sim.motor.dir === 1 ? 'İleri' : 'Geri'})</span>
+      <div
+        key="motor"
+        className={`telemetryPill ${direct ? 'warning' : 'success'}`}
+        title={direct
+          ? 'Motor U/V/W uçları kontaktör çekili değilken besleniyor. Stop butonu ve termik röle motoru durduramaz.'
+          : undefined}
+      >
+        <span className={direct ? 'pulseDot warning' : 'pulseDot'} />
+        <span>
+          {direct
+            ? 'Motor: Doğrudan Besleniyor — Buton Durdurmaz'
+            : `Motor: Çalışıyor (${sim.motor.dir === 1 ? 'İleri' : 'Geri'})`}
+        </span>
       </div>
     );
   } else if (sim.motor.overCurrent) {

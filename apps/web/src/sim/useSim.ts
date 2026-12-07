@@ -171,6 +171,7 @@ export function useSimLoop(): void {
         d.contactors.c1, d.contactors.c2, d.contactors.c3, d.contactors.c4,
         d.d1, d.zr.closed, d.zr.energized, Math.round(d.zr.elapsed),
         d.termik.armed, out.motor.running, out.motor.dir, out.motor.missingPhase,
+        out.motor.directFeed,
         out.shorts.length,
         out.unstable,
         potKey,
