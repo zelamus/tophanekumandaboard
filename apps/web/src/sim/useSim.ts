@@ -37,15 +37,13 @@ function deviceContacts(coils: CoilState, zrClosed: boolean, termikArmed: boolea
   const s = getState();
   const edges: ContactEdge[] = [];
 
-  // butonlar: c1 ortak (NC + NO bloğu), c2 ikinci ortak (yalnız NO bloğu).
-  // Basılıyken ortaklar NO ucuna kapanır; c1↔c2 arasında SÜREKLİ köprü yoktur —
-  // eski köprü (c1-c2 closed:true) kendi NC kontağıyla beslenen bobinleri
-  // (osilatör devresi) hiç düşüremiyordu: K1 sürekli çekili kalıyordu.
+  // butonlar: iki DİKEY kontak bloğu. Sol sütun c1↔c2 = NC (basılı değilken
+  // kapalı), sağ sütun nc↔no = NO (basılıyken kapalı). Çapraz uçlar (c1↔no,
+  // c2↔no, c1↔nc) KAPALI DEĞİLDİR — buton içinde böyle bir köprü yoktur.
   for (const b of SWITCHES) {
     const pressed = s.pressed[b];
-    edges.push({ a: `${b}.c1`, b: `${b}.nc`, closed: !pressed });
-    edges.push({ a: `${b}.c1`, b: `${b}.no`, closed: pressed });
-    edges.push({ a: `${b}.c2`, b: `${b}.no`, closed: pressed });
+    edges.push({ a: `${b}.c1`, b: `${b}.c2`, closed: !pressed });
+    edges.push({ a: `${b}.nc`, b: `${b}.no`, closed: pressed });
   }
 
   // e — termik röle (95-96 NC: attığında AÇILIR)
@@ -77,13 +75,9 @@ function deviceContacts(coils: CoilState, zrClosed: boolean, termikArmed: boolea
     }
   }
 
-  // motor kesicisi (F3): R-S-T → e.m1-m3 giriş uçları
-  if (s.breakers.motor) {
-    edges.push({ a: 'sup.R', b: 'e.m1.a', closed: true });
-    edges.push({ a: 'sup.S', b: 'e.m2.a', closed: true });
-    edges.push({ a: 'sup.T', b: 'e.m3.a', closed: true });
-  }
-
+  // Güç beslemesi pano içinde KÖPRÜLENMEZ: R/S/T → e.m*.a hattı öğrenci
+  // kablosudur. Böylece F3 anahtarı ve termik girişi görünür kalır; kablo
+  // çekilmezse motor beslemesiz olur.
   return edges;
 }
 
@@ -131,8 +125,7 @@ export function useSimLoop(): void {
         sources: (() => {
           // Paket şalter yalnız GÜÇ tarafını (R/S/T) keser; kumanda devresi
           // (Mp/X/X2 + F1 çıkışı Rc) paketten bağımsızdır. Acil stop basılıyken
-          // pano TAMAMEN beslemesiz kalır. F3/F1 kendi iç kenarlarıyla
-          // (deviceContacts) ayrıca seridir.
+          // pano TAMAMEN beslemesiz kalır. F3 R/S/T kaynağını, F1 Rc'yi keser.
           const motorFeed = st.paket && !st.estop;
           const ctrlFeed = !st.estop;
           const list: { tid: string; pot: Pot }[] = [];

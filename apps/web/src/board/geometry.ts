@@ -300,16 +300,21 @@ export const SOCKET_LABEL: Record<string, { ad: string; bolge: string }> = {
   'd2.no.b':   { ad: 'd2 ZR NO.b', bolge: 'd2 ZR' },
   'd2.a1':     { ad: 'd2 bobin A1', bolge: 'd2 ZR' },
   'd2.a2':     { ad: 'd2 bobin A2', bolge: 'd2 ZR' },
+  'ext.fazY':  { ad: 'Harici sarı lamba', bolge: 'Sinyal lambası' },
+  'ext.fazR':  { ad: 'Harici kırmızı lamba', bolge: 'Sinyal lambası' },
+  'ext.fazG':  { ad: 'Harici yeşil lamba', bolge: 'Sinyal lambası' },
+  'ext.gnd':   { ad: 'Harici nötr (toprak)', bolge: 'Sinyal lambası' },
 };
 
 export function socketTitle(id: string): string {
   const base = SOCKET_LABEL[id] ?? (() => {
-    const m = id.match(/^([a-z0-9]+)\.(\w+?)\.?(\w*)$/);
-    if (!m) return { ad: id, bolge: '' };
-    const [, dev, name, side] = m;
+    const [dev, name = '', side = ''] = id.split('.');
     const devAd: Record<string, string> = { c1: 'K1', c2: 'K2', c3: 'K3', c4: 'K4', b1: 'b1', b2: 'b2', b3: 'b3', b4: 'b4', e: 'e (termik)' };
-    const cName: Record<string, string> = { a1: 'bobin A1', a2: 'bobin A2', m1: 'güç m1', m2: 'güç m2', k1: 'NC k1 (kapalı)', k2: 'NC k2', x1: 'NO x1', x2: 'NO x2', x3: 'NO x3', c1: 'ortak c1', c2: 'ortak c2', nc: 'NC', no: 'NO', com: 'COM', tn: 'NC tn', tc: 'NC tc' };
-    return { ad: `${devAd[dev] ?? dev} ${cName[name] ?? name}${side ? ` ${side}` : ''}`, bolge: dev };
+    const cName: Record<string, string> = { a1: 'bobin A1', a2: 'bobin A2', m1: 'güç m1', m2: 'güç m2', k1: 'NC k1 (kapalı)', k2: 'NC k2', x1: 'NO x1', x2: 'NO x2', x3: 'NO x3', com: 'COM', tn: 'NC tn', tc: 'NC tc' };
+    // Buton uçları: sol sütun NC (11-12), sağ sütun NO (13-14).
+    const btnName: Record<string, string> = { c1: 'NC 11', c2: 'NC 12', nc: 'NO 13', no: 'NO 14' };
+    const names = /^b[1-4]$/.test(dev) ? btnName : cName;
+    return { ad: `${devAd[dev] ?? dev} ${names[name] ?? name}${side ? ` ${side}` : ''}`, bolge: dev };
   })();
   return base.bolge ? `${base.ad} — ${id}` : `${base.ad} — ${id}`;
 }

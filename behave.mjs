@@ -1,5 +1,5 @@
 // davranış testleri: node behave.mjs
-// T6 mühürleme · T4 durdur · kısa devre termik · ZR zamanlama · kayıt API'si
+// T6 mühürleme · T4 durdur · buton NC/NO kontakları · kısa devre termik · ZR zamanlama · kayıt API'si
 import puppeteer from 'puppeteer-core';
 
 const exe = process.env.CHROME ?? 'C:\\Users\\Walter\\AppData\\Local\\Temp\\opencode\\pw\\chrome-headless-shell\\win64-157.0.8103.38\\chrome-headless-shell-win64\\chrome-headless-shell.exe';
@@ -39,6 +39,65 @@ await loadPreset('t4');
   out.t4 = r; // beklenen: true / false / true
 }
 
+/* ---- buton kontakları: sol sütun c1↔c2 = NC, sağ sütun nc↔no = NO.
+   Çapraz bağlantı (c1 → no) buton içinde köprü DEĞİLDİR; basınca kapanmamalı. ---- */
+await loadPreset('t4');
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    const run = async (wires) => {
+      kka.A.loadDoc({
+        v: 1,
+        cables: wires.map(([a, b], i) => ({ id: `bt${i}`, a, b, color: '#b71c1c' })),
+        breakers: { motor: true, control: true },
+        zr: { delayMs: 3000, mode: 'düz' },
+        termikArmed: true,
+      });
+      await new Promise((res) => setTimeout(res, 350));
+      const before = kka.getState().sim?.ext.red;
+      kka.A.pressButton('b2');
+      await new Promise((res) => setTimeout(res, 350));
+      const held = kka.getState().sim?.ext.red;
+      kka.A.releaseButton('b2');
+      await new Promise((res) => setTimeout(res, 250));
+      return { before, held };
+    };
+    return {
+      // çapraz: sol üst (c1) → sağ alt (no) — basınca kapanmamalı
+      diagonal: await run([['sup.Rc', 'b2.c1'], ['b2.no', 'ext.fazR'], ['ext.gnd', 'sup.Mp']]),
+      // sağ sütun NO: nc → no — yalnız basılıyken kapanır
+      noBlock: await run([['sup.Rc', 'b2.nc'], ['b2.no', 'ext.fazR'], ['ext.gnd', 'sup.Mp']]),
+      // sol sütun NC: c1 → c2 — basılı değilken kapalı, basınca açılır
+      ncBlock: await run([['sup.Rc', 'b2.c1'], ['b2.c2', 'ext.fazR'], ['ext.gnd', 'sup.Mp']]),
+    };
+  });
+  out.buttonContacts = r; // beklenen: diagonal {before:false,held:false}; noBlock {false,true}; ncBlock {true,false}
+}
+
+/* ---- güç beslemesi pano içinde köprülenmez: RST→e.m*.a kabloları yoksa motor dönmez ---- */
+await loadPreset('t5');
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    const mod = await import('/src/presets.ts');
+    const p = mod.PRESETS.find((x) => x.id === 't5');
+    const all = mod.presetCables(p);
+    const hasFeed = ['sup.R', 'sup.S', 'sup.T'].every((s) => all.some((c) => c.a === s && c.b.startsWith('e.m')));
+    const noFeed = all.filter((c) => !(c.a === 'sup.R' || c.a === 'sup.S' || c.a === 'sup.T'));
+    kka.A.loadDoc({ v: 1, cables: noFeed, breakers: { motor: true, control: true }, zr: { delayMs: 3000, mode: 'düz' }, termikArmed: true });
+    await new Promise((res) => setTimeout(res, 400));
+    kka.A.pressButton('b2');
+    await new Promise((res) => setTimeout(res, 500));
+    const stripped = {
+      motor: kka.getState().sim?.motor.running,
+      c1: kka.getState().sim?.dev.contactors.c1,
+    };
+    kka.A.releaseButton('b2');
+    return { hasFeed, stripped };
+  });
+  out.powerFeed = r; // beklenen: hasFeed true; stripped {motor:false, c1:true} (bobin çeker, güç yolu yok)
+}
+
 /* ---- T6: mühürleme — b2 bas-bırak → uygularda kalır; b1 → durur ---- */
 await loadPreset('t6');
 {
@@ -76,7 +135,16 @@ await loadPreset('t6');
     };
     kka.A.clickTerminal('sup.R');
     kka.A.clickTerminal('sup.S');
-    await new Promise((res) => setTimeout(res, 700));
+    // termik cihaz durumuna geçene kadar bekle (rAF gecikmesi değişken)
+    await new Promise((res) => {
+      const t0 = Date.now();
+      const check = () => {
+        const dev = kka.getState().sim?.dev.termik.armed;
+        if (dev === false || Date.now() - t0 > 2500) return res();
+        setTimeout(check, 100);
+      };
+      check();
+    });
     const st = kka.getState();
     // temizle
     kka.A.clearWires();
