@@ -51,7 +51,15 @@ export interface SimOutput {
   /** harici sinyal lambası LED'leri */
   ext: { yellow: boolean; red: boolean; green: boolean };
   /** motor */
-  motor: { running: boolean; dir: 1 | 0 | -1; missingPhase: boolean; overCurrent: boolean; stallTripDelayMs: number };
+  motor: {
+    running: boolean;
+    dir: 1 | 0 | -1;
+    missingPhase: boolean;
+    overCurrent: boolean;
+    stallTripDelayMs: number;
+    /** Motor kontaktör çekili değilken de dönüyor: U/V/W doğrudan besleniyor. */
+    directFeed: boolean;
+  };
   /** bobin relaxation 12 adımda oturmadı (kontaktör çakması — devre salınıyor) */
   unstable: boolean;
 }

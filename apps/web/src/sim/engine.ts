@@ -252,12 +252,18 @@ export class RelayEngine {
     const neutralReturn = [u, v, w].some((tid) => reach.get(tid)?.has('N') === true);
     const faultPhases = !running && distinctPhases >= 2;
     const faultNeutral = !running && distinctPhases >= 1 && neutralReturn;
+    // Kontaktör çekili değilken motor dönüyorsa U/V/W doğrudan besleniyordur:
+    // stop butonu ve termik röle motoru durduramaz (kontaktör baypas).
+    const anyContactor =
+      dev.contactors.c1 || dev.contactors.c2 || dev.contactors.c3 || dev.contactors.c4;
+    const directFeed = running && !anyContactor;
     const motor = {
       running,
       dir: (all && distinct ? (fwd ? 1 : -1) : 0) as MotorDir,
       missingPhase: (!all && (up !== null || vp !== null || wp !== null)) || (all && !distinct),
       overCurrent: faultPhases || faultNeutral,
       stallTripDelayMs: faultPhases ? 2000 : 6000,
+      directFeed,
     };
 
     // --- 5) Kısa devre tespiti: aynı uçta çakışan potansiyeller ---
