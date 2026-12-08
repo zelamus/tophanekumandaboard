@@ -41,7 +41,6 @@ await loadPreset('t4');
 
 /* ---- buton kontakları: sol sütun c1↔c2 = NC, sağ sütun nc↔no = NO.
    Çapraz bağlantı (c1 → no) buton içinde köprü DEĞİLDİR; basınca kapanmamalı. ---- */
-await loadPreset('t4');
 {
   const r = await page.evaluate(async () => {
     const kka = window.__kka;
@@ -75,7 +74,6 @@ await loadPreset('t4');
 }
 
 /* ---- güç beslemesi pano içinde köprülenmez: RST→e.m*.a kabloları yoksa motor dönmez ---- */
-await loadPreset('t5');
 {
   const r = await page.evaluate(async () => {
     const kka = window.__kka;

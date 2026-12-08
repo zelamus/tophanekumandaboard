@@ -10,8 +10,8 @@ import { A, getState } from '../store';
 import type { CoilState, SolveProbes } from './engine';
 
 const PROBES: SolveProbes = {
-  // R/S/T lambaları motor tarafını (F3 çıkışını) izler: F3 açık + pano
-  // beslemeliyken yanar — kesici kapalıyken R/S/T uçları canlı da olsa sönük kalır
+  // R/S/T lambaları termik GİRİŞİNİ (e.m*.a) izler: yalnız F3 kapalı ve
+  // R/S/T → e.m*.a kablosu çekiliyken yanar
   indicators: { red: 'e.m1.a', green: 'e.m2.a', yellow: 'e.m3.a', ctrl: 'sup.Rc' },
   lamp5: ['sup.X', 'sup.X2'],
   ext: { yellow: 'ext.fazY', red: 'ext.fazR', green: 'ext.fazG', gnd: 'ext.gnd' },
