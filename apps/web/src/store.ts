@@ -63,7 +63,8 @@ export interface Carry {
 }
 
 export interface DocShape {
-  v: 1;
+  /** 1 = eski buton ortak ucu + gizli RST beslemesi; 2 = dikey NC/NO + açık besleme */
+  v: 1 | 2;
   cables: Cable[];
   breakers: BreakerState;
   zr: ZrConf;
@@ -224,10 +225,86 @@ export function isDocShape(d: unknown): d is DocShape {
   if (!d || typeof d !== 'object') return false;
   const o = d as Partial<DocShape>;
   return (
-    o.v === 1 &&
+    (o.v === 1 || o.v === 2) &&
     Array.isArray(o.cables) &&
     o.cables.every((c) => !!c && typeof c === 'object' && typeof (c as Cable).a === 'string' && typeof (c as Cable).b === 'string')
   );
+}
+
+/** v1 → v2 göçü: eski kayıtların davranışını korur.
+ *  Eski buton: c1 ortak, c2 NO ortak, nc NC çıkışı, no NO çıkışı.
+ *  Yeni buton: c1-c2 NC, nc-no NO. Belirsiz eski bağlantı yüklenmez. */
+export function migrateDoc(doc: DocShape): DocShape | null {
+  if (doc.v === 2) return doc;
+  if (doc.v !== 1) return null;
+
+  const cables: Cable[] = doc.cables.map((c) => ({ ...c }));
+  const added: Cable[] = [];
+  let seq = 0;
+  const nextId = (): string => {
+    for (;;) {
+      const id = `mig${++seq}`;
+      if (!cables.some((c) => c.id === id) && !added.some((c) => c.id === id)) return id;
+    }
+  };
+  const hasWire = (a: string, b: string): boolean =>
+    [...cables, ...added].some((c) => (c.a === a && c.b === b) || (c.a === b && c.b === a));
+
+  for (const b of ['b1', 'b2', 'b3', 'b4'] as const) {
+    const used = new Set<string>();
+    for (const c of cables) {
+      for (const end of [c.a, c.b]) {
+        const [dev, term, extra] = end.split('.');
+        if (dev === b && term && !extra) used.add(term);
+      }
+    }
+    const hasC1 = used.has('c1');
+    const hasC2 = used.has('c2');
+    const hasNc = used.has('nc');
+    const hasNo = used.has('no');
+
+    // Eski c1 NC ve NO beslemesiydi; c2 yalnız NO beslemesiydi. İkisi de
+    // NO'ya gidiyorsa ancak dışarıda c1-c2 köprüsü varsa düğümler aynıdır;
+    // köprü yoksa hangi ucun besleme olduğu bilinemez → yükleme reddedilir.
+    if (hasNo && hasC1 && hasC2 && !hasWire(`${b}.c1`, `${b}.c2`)) return null;
+
+    const map: Record<string, string> = {};
+    if (hasNc) map.nc = 'c2';
+    if (hasC2) map.c2 = 'nc';
+    if (hasNo && hasC1 && !hasC2) {
+      if (hasNc) {
+        // NC ve NO aynı c1 beslemesini paylaşıyor: dış köprü ekle.
+        const color = cables.find((c) => c.a === `${b}.c1` || c.b === `${b}.c1`)?.color ?? '#b71c1c';
+        added.push({ id: nextId(), a: `${b}.c1`, b: `${b}.nc`, color });
+      } else {
+        map.c1 = 'nc';
+      }
+    }
+    if (Object.keys(map).length === 0) continue;
+    for (const c of cables) {
+      for (const key of ['a', 'b'] as const) {
+        const parts = c[key].split('.');
+        if (parts[0] === b && parts.length === 2 && map[parts[1]]) {
+          c[key] = `${b}.${map[parts[1]]}`;
+        }
+      }
+    }
+  }
+
+  // Eski pano içi R/S/T → e.m*.a beslemesini görünür kabloya çevir.
+  const phases = [
+    { src: 'sup.R', dst: 'e.m1.a', color: '#b71c1c', match: ['e.m1.', 'c1.m1.', 'sup.U'] },
+    { src: 'sup.S', dst: 'e.m2.a', color: '#c9a227', match: ['e.m2.', 'c1.m2.', 'sup.V'] },
+    { src: 'sup.T', dst: 'e.m3.a', color: '#1e56c9', match: ['e.m3.', 'c1.x1.', 'sup.W'] },
+  ] as const;
+  for (const p of phases) {
+    const uses = cables.some((c) => [c.a, c.b].some((end) => p.match.some((m) => end.startsWith(m))));
+    if (uses && !hasWire(p.src, p.dst)) {
+      added.push({ id: nextId(), a: p.src, b: p.dst, color: p.color });
+    }
+  }
+
+  return { ...doc, v: 2, cables: [...cables, ...added] };
 }
 
 let state: AppState = {
@@ -476,9 +553,10 @@ export const A = {
 
   /** Kayıt yüklemesi — mevcut pano dilimi geri alınabilir yığına yazılır; gerçekten yüklediyse true */
   loadDoc(doc: DocShape | null): boolean {
-    if (!doc || doc.v !== 1) return false;
+    const migrated = doc ? migrateDoc(doc) : null;
+    if (!migrated) return false;
     pushHistory();
-    this.applyDoc(doc);
+    this.applyDoc(migrated);
     return true;
   },
 
@@ -486,14 +564,15 @@ export const A = {
       (R3 Nemotron'ın "çift undo girdisi" bulgusu kaynakta yanlıştı — pushHistory
       bir kez alınıyor; çift applyDoc patch'i artıklardı, kaldırıldı) */
   replaceDoc(doc: DocShape | null): void {
-    if (!doc || doc.v !== 1) return;
+    const migrated = doc ? migrateDoc(doc) : null;
+    if (!migrated) return;
     pushHistory();
-    this.applyDoc(doc);
+    this.applyDoc(migrated);
   },
 
   /** loadDoc iç skeci — snapshot zaten alınmış olmalı */
   applyDoc(doc: DocShape): void {
-    if (doc.v !== 1) return;
+    if (doc.v !== 2) return;
     // Doğrudan çağrı (window.__kka) da dahil: yeni pano eski yinelemeyi düşürür
     clearRedo();
     const ayar: Partial<SettingsShape> = doc.ayar ?? {};
@@ -543,7 +622,7 @@ export const A = {
 
   exportDoc(): DocShape {
     return {
-      v: 1,
+      v: 2,
       cables: state.cables,
       breakers: state.breakers,
       paket: state.paket,

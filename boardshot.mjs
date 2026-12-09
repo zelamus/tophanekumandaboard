@@ -21,7 +21,7 @@ await page.evaluate(async () => {
   const kka = window.__kka;
   const mod = await import('/src/presets.ts');
   const p = mod.PRESETS.find((x) => x.id === 't5');
-  kka.A.loadDoc({ v: 1, cables: mod.presetCables(p), breakers: { motor: true, control: true }, zr: { delayMs: 3000, mode: 'düz' }, termikArmed: true });
+  kka.A.loadDoc({ v: 2, cables: mod.presetCables(p), breakers: { motor: true, control: true }, zr: { delayMs: 3000, mode: 'düz' }, termikArmed: true });
 });
 await new Promise((r) => setTimeout(r, 400));
 await page.evaluate(() => window.__kka.A.pressButton('b2'));

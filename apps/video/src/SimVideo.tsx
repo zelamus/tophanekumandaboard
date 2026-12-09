@@ -28,7 +28,7 @@ function useStoreBridge(
 
   useEffect(() => {
     A.loadDoc({
-      v: 1,
+      v: 2,
       cables: st.cables,
       breakers: st.breakers,
       zr: st.zr,
