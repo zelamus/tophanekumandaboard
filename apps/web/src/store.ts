@@ -263,21 +263,36 @@ export function migrateDoc(doc: DocShape): DocShape | null {
     const hasNc = used.has('nc');
     const hasNo = used.has('no');
 
-    // Eski c1 NC ve NO beslemesiydi; c2 yalnız NO beslemesiydi. İkisi de
-    // NO'ya gidiyorsa ancak dışarıda c1-c2 köprüsü varsa düğümler aynıdır;
-    // köprü yoksa hangi ucun besleme olduğu bilinemez → yükleme reddedilir.
+    // Eski c1 NC ve NO beslemesiydi; c2 ikinci NO ucuydu. no bağlıysa c2
+    // bir NO girişidir; no bağlı değilse basınca c1'i c2'ye bağlayan NO
+    // çıkışıdır. İki besleme (c1 ve c2) NO'ya gidiyorsa ve dışarıda c1-c2
+    // köprüsü yoksa uçların rolü belirsizdir → yükleme reddedilir.
     if (hasNo && hasC1 && hasC2 && !hasWire(`${b}.c1`, `${b}.c2`)) return null;
 
     const map: Record<string, string> = {};
-    if (hasNc) map.nc = 'c2';
-    if (hasC2) map.c2 = 'nc';
-    if (hasNo && hasC1 && !hasC2) {
-      if (hasNc) {
-        // NC ve NO aynı c1 beslemesini paylaşıyor: dış köprü ekle.
-        const color = cables.find((c) => c.a === `${b}.c1` || c.b === `${b}.c1`)?.color ?? '#b71c1c';
-        added.push({ id: nextId(), a: `${b}.c1`, b: `${b}.nc`, color });
-      } else {
-        map.c1 = 'nc';
+    if (hasC2 && !hasNo) {
+      // Basınca kapanan yol c1 → no → c2: c2 çıkış, c1 NO girişi olur.
+      map.c2 = 'no';
+      if (hasNc) map.nc = 'c2';
+      if (hasC1) {
+        if (hasNc) {
+          const color = cables.find((c) => c.a === `${b}.c1` || c.b === `${b}.c1`)?.color ?? '#b71c1c';
+          added.push({ id: nextId(), a: `${b}.c1`, b: `${b}.nc`, color });
+        } else {
+          map.c1 = 'nc';
+        }
+      }
+    } else {
+      if (hasNc) map.nc = 'c2';
+      if (hasC2) map.c2 = 'nc';
+      if (hasNo && hasC1 && !hasC2) {
+        if (hasNc) {
+          // NC ve NO aynı c1 beslemesini paylaşıyor: dış köprü ekle.
+          const color = cables.find((c) => c.a === `${b}.c1` || c.b === `${b}.c1`)?.color ?? '#b71c1c';
+          added.push({ id: nextId(), a: `${b}.c1`, b: `${b}.nc`, color });
+        } else {
+          map.c1 = 'nc';
+        }
       }
     }
     if (Object.keys(map).length === 0) continue;

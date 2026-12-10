@@ -242,6 +242,44 @@ await loadPreset('t4');
   out.legacyT5 = r; // beklenen: ok true; pulled/run true; feed 3; noMap true
 }
 
+/* ---- eski c2 çıkışı: no kablosu yokken basınca c1→c2 kapanırdı ---- */
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    const waitFor = async (pred, ms = 2000) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < ms) {
+        if (pred()) return true;
+        await new Promise((res) => setTimeout(res, 40));
+      }
+      return false;
+    };
+    const load = (tag, wires) => kka.A.loadDoc({
+      v: 1,
+      cables: wires.map(([a, b], i) => ({ id: `${tag}${i}`, a, b, color: '#b71c1c' })),
+      breakers: { motor: true, control: true },
+      zr: { delayMs: 3000, mode: 'düz' },
+      termikArmed: true,
+    });
+    // Yalnız c1 ve c2: eski basınca kapanan yol c1 → no → c2 idi.
+    const okOut = load('c2o', [['sup.Rc', 'b4.c1'], ['b4.c2', 'ext.fazR'], ['ext.gnd', 'sup.Mp']]);
+    const off = await waitFor(() => kka.getState().sim?.ext.red === false);
+    kka.A.pressButton('b4');
+    const on = await waitFor(() => kka.getState().sim?.ext.red === true);
+    kka.A.releaseButton('b4');
+    const back = await waitFor(() => kka.getState().sim?.ext.red === false);
+    // c2 çıkışı ve nc NC çıkışı birlikte: basınca kırmızı söner, yeşil yanar.
+    const okMix = load('c2m', [['sup.Rc', 'b3.c1'], ['b3.nc', 'ext.fazR'], ['b3.c2', 'ext.fazG'], ['ext.gnd', 'sup.Mp']]);
+    const redOn = await waitFor(() => kka.getState().sim?.ext.red === true && kka.getState().sim?.ext.green === false);
+    kka.A.pressButton('b3');
+    const pressed = await waitFor(() => kka.getState().sim?.ext.red === false && kka.getState().sim?.ext.green === true);
+    kka.A.releaseButton('b3');
+    const released = await waitFor(() => kka.getState().sim?.ext.red === true && kka.getState().sim?.ext.green === false);
+    return { okOut, off, on, back, okMix, redOn, pressed, released };
+  });
+  out.legacyC2Out = r; // beklenen: hepsi true
+}
+
 {
   const r = await page.evaluate(async () => {
     const kka = window.__kka;
