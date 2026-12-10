@@ -9,8 +9,8 @@ import type { Cable } from '../../web/src/store';
 import { presetCables } from '../../web/src/presets';
 import { BTN, FPS, T5, WIRE_START, WIRE_STEP } from './timeline';
 
-/** useSim.ts PROBES kopyası — aynen korunur. R/S/T lambaları F3 çıkışını
- *  (motor tarafını) izler: kesici kapalıyken uçlar canlı da olsa sönük kalır */
+/** useSim.ts PROBES kopyası — aynen korunur. R/S/T lambaları termik GİRİŞİNİ
+ *  (e.m*.a) izler: yalnız F3 kapalı ve R/S/T → e.m*.a kablosu çekiliyken yanar */
 const PROBES: SolveProbes = {
   indicators: { red: 'e.m1.a', green: 'e.m2.a', yellow: 'e.m3.a', ctrl: 'sup.Rc' },
   lamp5: ['sup.X', 'sup.X2'],
@@ -31,7 +31,6 @@ type Pressed = Record<'b1' | 'b2' | 'b3' | 'b4', boolean>;
 /** useSim.ts deviceContacts'ın saf sürümü — mağaza yerine parametre alır */
 function deviceContacts(
   pressed: Pressed,
-  breakers: { motor: boolean; control: boolean },
   coils: { c1: boolean; c2: boolean; c3: boolean; c4: boolean; d1: boolean },
   zrClosed: boolean,
   termikArmed: boolean,
@@ -39,9 +38,9 @@ function deviceContacts(
   const edges: { a: string; b: string; closed: boolean }[] = [];
   for (const b of ['b1', 'b2', 'b3', 'b4'] as const) {
     const on = pressed[b];
-    edges.push({ a: `${b}.c1`, b: `${b}.nc`, closed: !on });
-    edges.push({ a: `${b}.c1`, b: `${b}.no`, closed: on });
-    edges.push({ a: `${b}.c2`, b: `${b}.no`, closed: on });
+    // iki dikey kontak: sol sütun c1↔c2 = NC, sağ sütun nc↔no = NO
+    edges.push({ a: `${b}.c1`, b: `${b}.c2`, closed: !on });
+    edges.push({ a: `${b}.nc`, b: `${b}.no`, closed: on });
   }
   edges.push({ a: 'e.tn.a', b: 'e.tn.b', closed: termikArmed });
   edges.push({ a: 'e.tc.a', b: 'e.tc.b', closed: termikArmed });
@@ -64,11 +63,7 @@ function deviceContacts(
       edges.push({ a: `${k}.${c}.a`, b: `${k}.${c}.b`, closed: !on });
     }
   }
-  if (breakers.motor) {
-    edges.push({ a: 'sup.R', b: 'e.m1.a', closed: true });
-    edges.push({ a: 'sup.S', b: 'e.m2.a', closed: true });
-    edges.push({ a: 'sup.T', b: 'e.m3.a', closed: true });
-  }
+  // R/S/T → e.m*.a pano içinde köprülenmez: bu hat preset kablolarındadır.
   return edges;
 }
 
@@ -138,7 +133,7 @@ export function simulateAt(frame: number): FrameState {
 
     const out = engine.solve({
       wires: cables.map((c) => ({ a: c.a, b: c.b })),
-      contacts: (coils, zrClosed, armed) => deviceContacts(pressed, breakers, coils, zrClosed, armed),
+      contacts: (coils, zrClosed, armed) => deviceContacts(pressed, coils, zrClosed, armed),
       termikArmed,
       sources: sources(breakers),
       dtMs: step === 0 ? 0 : 1000 / FPS,

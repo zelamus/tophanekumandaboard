@@ -12,7 +12,7 @@ await page.evaluate(async () => {
   const mod = await import('/src/presets.ts');
   const t5 = mod.PRESETS.find((x) => x.id === 't5');
   kka.A.clearWires();
-  kka.A.loadDoc({ v: 1, cables: mod.presetCables(t5), breakers: { motor: true, control: true }, zr: { delayMs: 3000, mode: 'düz' }, termikArmed: true });
+  kka.A.loadDoc({ v: 2, cables: mod.presetCables(t5), breakers: { motor: true, control: true }, zr: { delayMs: 3000, mode: 'düz' }, termikArmed: true });
   window.__evlog = [];
   document.querySelector('svg').addEventListener('pointerdown', (e) => window.__evlog.push('pd@' + (e.target?.getAttribute?.('class') ?? e.target.tagName ?? '?') + ' client=' + Math.round(e.clientX) + ',' + Math.round(e.clientY)), true);
 });

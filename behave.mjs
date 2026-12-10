@@ -1,5 +1,5 @@
 // davranış testleri: node behave.mjs
-// T6 mühürleme · T4 durdur · kısa devre termik · ZR zamanlama · kayıt API'si
+// T6 mühürleme · T4 durdur · buton NC/NO kontakları · kısa devre termik · ZR zamanlama · kayıt API'si
 import puppeteer from 'puppeteer-core';
 
 const exe = process.env.CHROME ?? 'C:\\Users\\Walter\\AppData\\Local\\Temp\\opencode\\pw\\chrome-headless-shell\\win64-157.0.8103.38\\chrome-headless-shell-win64\\chrome-headless-shell.exe';
@@ -17,7 +17,7 @@ const loadPreset = async (id) => {
     const kka = window.__kka;
     const mod = await import('/src/presets.ts');
     const p = mod.PRESETS.find((x) => x.id === pid);
-    kka.A.loadDoc({ v: 1, cables: mod.presetCables(p), breakers: { motor: true, control: true }, zr: { delayMs: 3000, mode: 'düz' }, termikArmed: true });
+    kka.A.loadDoc({ v: 2, cables: mod.presetCables(p), breakers: { motor: true, control: true }, zr: { delayMs: 3000, mode: 'düz' }, termikArmed: true });
   }, id);
   await new Promise((r) => setTimeout(r, 400));
 };
@@ -37,6 +37,289 @@ await loadPreset('t4');
     return { before, during, after };
   });
   out.t4 = r; // beklenen: true / false / true
+}
+
+/* ---- buton kontakları: sol sütun c1↔c2 = NC, sağ sütun nc↔no = NO.
+   Çapraz bağlantı (c1 → no) buton içinde köprü DEĞİLDİR; basınca kapanmamalı. ---- */
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    // Sabit gecikme yok: sim'in hedef duruma geçtiğini sınırlı süre bekle.
+    const waitFor = async (pred, ms = 2000) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < ms) {
+        if (pred()) return true;
+        await new Promise((res) => setTimeout(res, 40));
+      }
+      return false;
+    };
+    const load = (wires) => kka.A.loadDoc({
+      v: 2,
+      cables: wires.map(([a, b], i) => ({ id: `bt${i}`, a, b, color: '#b71c1c' })),
+      breakers: { motor: true, control: true },
+      zr: { delayMs: 3000, mode: 'düz' },
+      termikArmed: true,
+    });
+    const ncWires = [['sup.Rc', 'b2.c1'], ['b2.c2', 'ext.fazR'], ['ext.gnd', 'sup.Mp']];
+    const noWires = [['sup.Rc', 'b2.nc'], ['b2.no', 'ext.fazR'], ['ext.gnd', 'sup.Mp']];
+    const run = async (wires, before, held) => {
+      // Önce karşı durumu kur; hedef yüklemesi gerçek bir geçiş üretsin.
+      load(before ? noWires : ncWires);
+      if (!(await waitFor(() => kka.getState().sim?.ext.red === !before))) throw new Error('probe');
+      load(wires);
+      if (!(await waitFor(() => kka.getState().sim?.ext.red === before))) throw new Error('before');
+      kka.A.pressButton('b2');
+      if (!(await waitFor(() => kka.getState().sim?.ext.red === held))) throw new Error('held');
+      const gotHeld = kka.getState().sim?.ext.red;
+      kka.A.releaseButton('b2');
+      if (!(await waitFor(() => kka.getState().sim?.ext.red === before))) throw new Error('release');
+      return { before: kka.getState().sim?.ext.red, held: gotHeld };
+    };
+    // Çapraz: c1 beslemesi doğrudan no çıkışına gider. NC lambası basınca
+    // söner (sim basışı işledi); çapraz kaçak olsaydı yeşil yanardı.
+    const diagonal = async () => {
+      const wires = [['sup.Rc', 'b2.c1'], ['b2.c2', 'ext.fazR'], ['b2.no', 'ext.fazG'], ['ext.gnd', 'sup.Mp']];
+      load(noWires);
+      if (!(await waitFor(() => kka.getState().sim?.ext.red === false))) throw new Error('diag-probe');
+      load(wires);
+      if (!(await waitFor(() => kka.getState().sim?.ext.red === true))) throw new Error('diag-before');
+      kka.A.pressButton('b2');
+      if (!(await waitFor(() => kka.getState().sim?.ext.red === false))) throw new Error('diag-held');
+      const green = kka.getState().sim?.ext.green;
+      kka.A.releaseButton('b2');
+      if (!(await waitFor(() => kka.getState().sim?.ext.red === true))) throw new Error('diag-release');
+      return { before: true, held: false, green };
+    };
+    return {
+      diagonal: await diagonal(),
+      // sağ sütun NO: nc → no — yalnız basılıyken kapanır
+      noBlock: await run(noWires, false, true),
+      // sol sütun NC: c1 → c2 — basılı değilken kapalı, basınca açılır
+      ncBlock: await run(ncWires, true, false),
+    };
+  });
+  out.buttonContacts = r; // beklenen: diagonal {before:true,held:false,green:false}; noBlock {false,true}; ncBlock {true,false}
+}
+
+/* ---- güç beslemesi pano içinde köprülenmez: RST→e.m*.a kabloları yoksa motor dönmez ---- */
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    const waitFor = async (pred, ms = 2000) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < ms) {
+        if (pred()) return true;
+        await new Promise((res) => setTimeout(res, 40));
+      }
+      return false;
+    };
+    const mod = await import('/src/presets.ts');
+    const p = mod.PRESETS.find((x) => x.id === 't5');
+    const all = mod.presetCables(p);
+    const hasFeed = ['sup.R', 'sup.S', 'sup.T'].every((s) => all.some((c) => c.a === s && c.b.startsWith('e.m')));
+    const noFeed = all.filter((c) => !(c.a === 'sup.R' || c.a === 'sup.S' || c.a === 'sup.T'));
+    kka.A.loadDoc({ v: 2, cables: noFeed, breakers: { motor: true, control: true }, zr: { delayMs: 3000, mode: 'düz' }, termikArmed: true });
+    if (!(await waitFor(() => kka.getState().sim?.dev.contactors.c1 === false))) throw new Error('idle');
+    kka.A.pressButton('b2');
+    if (!(await waitFor(() => kka.getState().sim?.dev.contactors.c1 === true))) throw new Error('pull-in');
+    const stripped = {
+      motor: kka.getState().sim?.motor.running,
+      c1: kka.getState().sim?.dev.contactors.c1,
+    };
+    kka.A.releaseButton('b2');
+    return { hasFeed, stripped };
+  });
+  out.powerFeed = r; // beklenen: hasFeed true; stripped {motor:false, c1:true} (bobin çeker, güç yolu yok)
+}
+
+/* ---- eski v1 kayıtlar: buton uçları ve gizli RST beslemesi göç eder ---- */
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    const waitFor = async (pred, ms = 2000) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < ms) {
+        if (pred()) return true;
+        await new Promise((res) => setTimeout(res, 40));
+      }
+      return false;
+    };
+    const noProbe = kka.A.loadDoc({ v: 2, cables: [
+      { id: 'p1', a: 'sup.Rc', b: 'b2.nc', color: '#b71c1c' },
+      { id: 'p2', a: 'b2.no', b: 'ext.fazR', color: '#b71c1c' },
+      { id: 'p3', a: 'ext.gnd', b: 'sup.Mp', color: '#262626' },
+    ], breakers: { motor: true, control: true }, zr: { delayMs: 3000, mode: 'düz' }, termikArmed: true });
+    await waitFor(() => kka.getState().sim?.ext.red === false);
+    const ok = kka.A.loadDoc({ v: 1, cables: [
+      { id: 'l1', a: 'sup.Rc', b: 'b1.c1', color: '#b71c1c' },
+      { id: 'l2', a: 'b1.nc', b: 'ext.fazR', color: '#b71c1c' },
+      { id: 'l3', a: 'ext.gnd', b: 'sup.Mp', color: '#262626' },
+    ], breakers: { motor: true, control: true }, zr: { delayMs: 3000, mode: 'düz' }, termikArmed: true });
+    const on = await waitFor(() => kka.getState().sim?.ext.red === true);
+    kka.A.pressButton('b1');
+    const off = await waitFor(() => kka.getState().sim?.ext.red === false);
+    kka.A.releaseButton('b1');
+    const back = await waitFor(() => kka.getState().sim?.ext.red === true);
+    const nc = kka.getState().cables.some((c) => c.a === 'b1.c2' && c.b === 'ext.fazR');
+    return { probe: noProbe, ok, on, off, back, nc };
+  });
+  out.legacyT4 = r; // beklenen: ok true; on/off/back true; nc true
+}
+
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    const waitFor = async (pred, ms = 2000) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < ms) {
+        if (pred()) return true;
+        await new Promise((res) => setTimeout(res, 40));
+      }
+      return false;
+    };
+    kka.A.loadDoc({ v: 2, cables: [
+      { id: 'p1', a: 'sup.Rc', b: 'b2.nc', color: '#b71c1c' },
+      { id: 'p2', a: 'b2.no', b: 'ext.fazR', color: '#b71c1c' },
+      { id: 'p3', a: 'ext.gnd', b: 'sup.Mp', color: '#262626' },
+    ], breakers: { motor: true, control: true }, zr: { delayMs: 3000, mode: 'düz' }, termikArmed: true });
+    await waitFor(() => kka.getState().sim?.ext.red === false);
+    const ok = kka.A.loadDoc({ v: 1, cables: [
+      { id: 'x1', a: 'sup.Rc', b: 'b3.c1', color: '#b71c1c' },
+      { id: 'x2', a: 'b3.nc', b: 'ext.fazR', color: '#b71c1c' },
+      { id: 'x3', a: 'b3.no', b: 'ext.fazG', color: '#b71c1c' },
+      { id: 'x4', a: 'ext.gnd', b: 'sup.Mp', color: '#262626' },
+    ], breakers: { motor: true, control: true }, zr: { delayMs: 3000, mode: 'düz' }, termikArmed: true });
+    const redOn = await waitFor(() => kka.getState().sim?.ext.red === true);
+    kka.A.pressButton('b3');
+    const pressed = await waitFor(() => kka.getState().sim?.ext.red === false && kka.getState().sim?.ext.green === true);
+    kka.A.releaseButton('b3');
+    const released = await waitFor(() => kka.getState().sim?.ext.red === true && kka.getState().sim?.ext.green === false);
+    const jumper = kka.getState().cables.some((c) => c.a === 'b3.c1' && c.b === 'b3.nc');
+    return { ok, redOn, pressed, released, jumper };
+  });
+  out.legacyMixed = r; // beklenen: ok true; redOn/pressed/released true; jumper true
+}
+
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    const waitFor = async (pred, ms = 2000) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < ms) {
+        if (pred()) return true;
+        await new Promise((res) => setTimeout(res, 40));
+      }
+      return false;
+    };
+    kka.A.loadDoc({ v: 2, cables: [
+      { id: 'p1', a: 'sup.Rc', b: 'b2.nc', color: '#b71c1c' },
+      { id: 'p2', a: 'b2.no', b: 'ext.fazR', color: '#b71c1c' },
+      { id: 'p3', a: 'ext.gnd', b: 'sup.Mp', color: '#262626' },
+    ], breakers: { motor: true, control: true }, zr: { delayMs: 3000, mode: 'düz' }, termikArmed: true });
+    await waitFor(() => kka.getState().sim?.dev.contactors.c1 === false);
+    const ok = kka.A.loadDoc({ v: 1, cables: [
+      { id: 'm1', a: 'sup.Rc', b: 'e.tc.a', color: '#b71c1c' },
+      { id: 'm2', a: 'e.tc.b', b: 'b2.c1', color: '#b71c1c' },
+      { id: 'm3', a: 'b2.no', b: 'c1.a1', color: '#b71c1c' },
+      { id: 'm4', a: 'c1.a2', b: 'sup.Mp', color: '#262626' },
+      { id: 'm5', a: 'e.m1.b', b: 'c1.m1.a', color: '#b71c1c' },
+      { id: 'm6', a: 'e.m2.b', b: 'c1.m2.a', color: '#c9a227' },
+      { id: 'm7', a: 'e.m3.b', b: 'c1.x1.a', color: '#1e56c9' },
+      { id: 'm8', a: 'c1.m1.b', b: 'sup.U', color: '#b71c1c' },
+      { id: 'm9', a: 'c1.m2.b', b: 'sup.V', color: '#c9a227' },
+      { id: 'm10', a: 'c1.x1.b', b: 'sup.W', color: '#1e56c9' },
+    ], breakers: { motor: true, control: true }, zr: { delayMs: 3000, mode: 'düz' }, termikArmed: true });
+    if (!(await waitFor(() => kka.getState().sim?.dev.contactors.c1 === false))) throw new Error('idle');
+    kka.A.pressButton('b2');
+    const pulled = await waitFor(() => kka.getState().sim?.dev.contactors.c1 === true);
+    const run = await waitFor(() => kka.getState().sim?.motor.running === true);
+    kka.A.releaseButton('b2');
+    const feed = kka.getState().cables.filter((c) => ['sup.R', 'sup.S', 'sup.T'].includes(c.a) && c.b.startsWith('e.m')).length;
+    const noMap = kka.getState().cables.some((c) => (c.a === 'e.tc.b' && c.b === 'b2.nc') || (c.a === 'b2.nc' && c.b === 'e.tc.b'))
+      && kka.getState().cables.some((c) => (c.a === 'b2.no' && c.b === 'c1.a1') || (c.a === 'c1.a1' && c.b === 'b2.no'));
+    return { ok, pulled, run, feed, noMap };
+  });
+  out.legacyT5 = r; // beklenen: ok true; pulled/run true; feed 3; noMap true
+}
+
+/* ---- eski c2 çıkışı: no kablosu yokken basınca c1→c2 kapanırdı ---- */
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    const waitFor = async (pred, ms = 2000) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < ms) {
+        if (pred()) return true;
+        await new Promise((res) => setTimeout(res, 40));
+      }
+      return false;
+    };
+    const load = (tag, wires) => kka.A.loadDoc({
+      v: 1,
+      cables: wires.map(([a, b], i) => ({ id: `${tag}${i}`, a, b, color: '#b71c1c' })),
+      breakers: { motor: true, control: true },
+      zr: { delayMs: 3000, mode: 'düz' },
+      termikArmed: true,
+    });
+    // Yalnız c1 ve c2: eski basınca kapanan yol c1 → no → c2 idi.
+    const okOut = load('c2o', [['sup.Rc', 'b4.c1'], ['b4.c2', 'ext.fazR'], ['ext.gnd', 'sup.Mp']]);
+    const off = await waitFor(() => kka.getState().sim?.ext.red === false);
+    kka.A.pressButton('b4');
+    const on = await waitFor(() => kka.getState().sim?.ext.red === true);
+    kka.A.releaseButton('b4');
+    const back = await waitFor(() => kka.getState().sim?.ext.red === false);
+    // c2 çıkışı ve nc NC çıkışı birlikte: basınca kırmızı söner, yeşil yanar.
+    const okMix = load('c2m', [['sup.Rc', 'b3.c1'], ['b3.nc', 'ext.fazR'], ['b3.c2', 'ext.fazG'], ['ext.gnd', 'sup.Mp']]);
+    const redOn = await waitFor(() => kka.getState().sim?.ext.red === true && kka.getState().sim?.ext.green === false);
+    kka.A.pressButton('b3');
+    const pressed = await waitFor(() => kka.getState().sim?.ext.red === false && kka.getState().sim?.ext.green === true);
+    kka.A.releaseButton('b3');
+    const released = await waitFor(() => kka.getState().sim?.ext.red === true && kka.getState().sim?.ext.green === false);
+    return { okOut, off, on, back, okMix, redOn, pressed, released };
+  });
+  out.legacyC2Out = r; // beklenen: hepsi true
+}
+
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    const waitFor = async (pred, ms = 2000) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < ms) {
+        if (pred()) return true;
+        await new Promise((res) => setTimeout(res, 40));
+      }
+      return false;
+    };
+    const base = { breakers: { motor: true, control: true }, zr: { delayMs: 3000, mode: 'düz' }, termikArmed: true };
+    const before = kka.getState().cables.length;
+    const epoch = kka.getState().simEpoch;
+    // c1 + c2 + nc + no, dış köprü yok: eski iki ortak uç ayrı besleniyor
+    // olabilir; yeni modelde bu davranış korunamaz → yükleme reddedilir.
+    const reject = kka.A.loadDoc({ v: 1, cables: [
+      { id: 'r1', a: 'sup.Rc', b: 'b2.c1', color: '#b71c1c' },
+      { id: 'r2', a: 'b2.c2', b: 'ext.fazR', color: '#b71c1c' },
+      { id: 'r3', a: 'b2.nc', b: 'ext.fazG', color: '#b71c1c' },
+      { id: 'r4', a: 'b2.no', b: 'ext.fazG', color: '#b71c1c' },
+    ], ...base });
+    const unchanged = kka.getState().cables.length === before && kka.getState().simEpoch === epoch;
+    // c1-c2 dış köprüsü varsa iki ortak uç aynı düğümdür; göç köprüyü
+    // c1-nc'ye çevirir ve iki kontak da korunur.
+    const jumpered = kka.A.loadDoc({ v: 1, cables: [
+      { id: 'j1', a: 'sup.Rc', b: 'b2.c1', color: '#b71c1c' },
+      { id: 'j2', a: 'b2.c1', b: 'b2.c2', color: '#b71c1c' },
+      { id: 'j3', a: 'b2.nc', b: 'ext.fazR', color: '#b71c1c' },
+      { id: 'j4', a: 'b2.no', b: 'ext.fazG', color: '#b71c1c' },
+      { id: 'j5', a: 'ext.gnd', b: 'sup.Mp', color: '#262626' },
+    ], ...base });
+    const redOn = await waitFor(() => kka.getState().sim?.ext.red === true);
+    kka.A.pressButton('b2');
+    const pressed = await waitFor(() => kka.getState().sim?.ext.red === false && kka.getState().sim?.ext.green === true);
+    kka.A.releaseButton('b2');
+    const back = await waitFor(() => kka.getState().sim?.ext.red === true);
+    return { reject, unchanged, jumpered, redOn, pressed, back };
+  });
+  out.legacyReject = r; // beklenen: reject false; unchanged true; jumpered true; redOn/pressed/back true
 }
 
 /* ---- T6: mühürleme — b2 bas-bırak → uygularda kalır; b1 → durur ---- */
@@ -76,7 +359,16 @@ await loadPreset('t6');
     };
     kka.A.clickTerminal('sup.R');
     kka.A.clickTerminal('sup.S');
-    await new Promise((res) => setTimeout(res, 700));
+    // termik cihaz durumuna geçene kadar bekle (rAF gecikmesi değişken)
+    await new Promise((res) => {
+      const t0 = Date.now();
+      const check = () => {
+        const dev = kka.getState().sim?.dev.termik.armed;
+        if (dev === false || Date.now() - t0 > 2500) return res();
+        setTimeout(check, 100);
+      };
+      check();
+    });
     const st = kka.getState();
     // temizle
     kka.A.clearWires();

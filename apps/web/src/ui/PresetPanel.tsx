@@ -156,7 +156,7 @@ export function PresetPanel() {
       if (!ok) return;
     }
     A.replaceDoc({
-      v: 1,
+      v: 2,
       cables: presetCables(p),
       breakers: { motor: true, control: true },
       zr: getState().zr,

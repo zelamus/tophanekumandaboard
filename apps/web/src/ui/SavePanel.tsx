@@ -157,7 +157,7 @@ export function SavePanel() {
       if (A.loadDoc(doc)) {
         flash(`"${m.name}" panoya yüklendi`);
       } else {
-        flash('Kayıt yüklenemedi: geçersiz devre biçimi');
+        flash('Kayıt yüklenemedi: eski kayıt yeni buton bağlantılarıyla uyumlu değil');
       }
     } catch {
       flash('Kayıt yüklenirken hata oluştu');
@@ -283,7 +283,7 @@ export function SavePanel() {
     if (A.loadDoc(doc)) {
       flash('JSON dosyası başarıyla panoya yüklendi');
     } else {
-      flash('JSON yüklenirken hata oluştu');
+      flash('JSON yüklenemedi: eski kayıt yeni buton bağlantılarıyla uyumlu değil');
     }
     e.target.value = '';
   };
