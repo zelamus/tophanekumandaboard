@@ -346,7 +346,7 @@ await loadPreset('t6');
   out.t6 = r; // beklenen: during {c1:true,motor:true}; latched aynı; stopped {c1:false,motor:false,extRed:true}; after_release duruyor; stable true
 }
 
-/* ---- kısa devre: sup.R → sup.S → termik atar → e.tc açılır → K1 düşer ---- */
+/* ---- kısa devre: e.m1.b → e.m2.b köprüsü → termik atar → e.tc açılır → K1 düşer ---- */
 await loadPreset('t6');
 {
   const r = await page.evaluate(async () => {
@@ -357,18 +357,13 @@ await loadPreset('t6');
       c1: kka.getState().sim?.dev.contactors.c1,
       devArmed: kka.getState().sim?.dev.termik.armed,
     };
-    kka.A.clickTerminal('sup.R');
-    kka.A.clickTerminal('sup.S');
-    // termik cihaz durumuna geçene kadar bekle (rAF gecikmesi değişken)
-    await new Promise((res) => {
-      const t0 = Date.now();
-      const check = () => {
-        const dev = kka.getState().sim?.dev.termik.armed;
-        if (dev === false || Date.now() - t0 > 2500) return res();
-        setTimeout(check, 100);
-      };
-      check();
-    });
+    kka.A.clickTerminal('e.m1.b');
+    kka.A.clickTerminal('e.m2.b');
+    // atışın motora yansıması bir sonraki çözüme kadar bekle (yavaş karede yarış yok)
+    for (let i = 0; i < 25; i++) {
+      await new Promise((res) => setTimeout(res, 200));
+      if (kka.getState().sim?.dev.termik.armed === false) break;
+    }
     const st = kka.getState();
     // temizle
     kka.A.clearWires();
@@ -382,10 +377,11 @@ await loadPreset('t6');
         c1Dropped: st.sim?.dev.contactors.c1 === false, // e.tc açıldı → kumanda koparı
         motorStopped: st.sim?.motor.running === false,
         shorts: st.sim?.shorts.length ?? 0,
+        shortsThroughE: st.sim?.shortsThroughE.length ?? 0,
       },
     };
   });
-  out.short = r; // beklenen: pre {c1:true,devArmed:true}; post {storeArmed:false,devArmed:false,c1Dropped:true,motorStopped:true,shorts>0}
+  out.short = r; // beklenen: pre {c1:true,devArmed:true}; post {storeArmed:false,devArmed:false,c1Dropped:true,motorStopped:true,shorts>0,shortsThroughE>0}
 }
 
 /* ---- ZR: d2 bobinine güç → süre sonunda kontak kapanır ---- */
@@ -438,27 +434,254 @@ await loadPreset('t4');
   out.zrTers = r; // beklenen: true / true / <800 / false
 }
 
-/* ---- stall: önce tek faz (akım yok), 2. fazla faz-faz hatası → ~2 sn'de termik atar ---- */
+/* ---- stall: önce tek faz (akım yok), 2. fazla faz-faz hatası → ~2 sn'de termik atar ----
+   Besleme termik ana kutbundan geçer: R→e.m1.a, e.m1.b→U / S→e.m2.a, e.m2.b→V */
 await loadPreset('t4');
 {
   const r = await page.evaluate(async () => {
     const kka = window.__kka;
     kka.A.clickTerminal('sup.R');
+    kka.A.clickTerminal('e.m1.a');
+    kka.A.clickTerminal('e.m1.b');
     kka.A.clickTerminal('sup.U'); // yalnız 1 faz → akım yolu yok, termik ısınmaz
     await new Promise((res) => setTimeout(res, 1500));
     const early = kka.getState(); // ~1.5 sn: hâlâ armed
     kka.A.clickTerminal('sup.S');
-    kka.A.clickTerminal('sup.V'); // 2 faz → sargıdan akım akar (uğuldama)
+    kka.A.clickTerminal('e.m2.a');
+    kka.A.clickTerminal('e.m2.b');
+    kka.A.clickTerminal('sup.V'); // 2 faz e.m üzerinden → sargıdan akım akar (uğuldama)
     await new Promise((res) => setTimeout(res, 5300)); // 2 sn faz-faz eşiği İKİNCİ fazdan sonra başlar (5.3 sn bekleme rahat kapsar)
     const late = kka.getState(); // termik atmış olmalı
     kka.A.clearWires();
     kka.A.termikArm();
     return {
-      early: { missing: early.sim?.motor.missingPhase, overCurrent: early.sim?.motor.overCurrent, armed: early.termikArmed },
-      late: { storeArmed: late.termikArmed, devArmed: late.sim?.dev.termik.armed },
+      early: { missing: early.sim?.motor.missingPhase, overCurrent: early.sim?.motor.overCurrent, throughE: early.sim?.motor.throughE, armed: early.termikArmed },
+      late: { storeArmed: late.termikArmed, devArmed: late.sim?.dev.termik.armed, throughE: late.sim?.motor.throughE },
     };
   });
-  out.stall = r; // beklenen: early {missing:true, overCurrent:false, armed:true}; late {storeArmed:false, devArmed:false}
+  out.stall = r; // beklenen: early {missing:true, overCurrent:false, throughE:true, armed:true}; late {storeArmed:false, devArmed:false, throughE:true}
+}
+
+/* ---- S1: arıza yalnız e.m*.b ucunda iki faz → throughE yok, termik atmaz ---- */
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    const ok = kka.A.loadDoc({
+      v: 2,
+      cables: [
+        { id: 's11', a: 'sup.R', b: 'e.m1.b', color: '#b71c1c' },
+        { id: 's12', a: 'sup.S', b: 'e.m1.b', color: '#c9a227' },
+      ],
+      breakers: { motor: true, control: true },
+      zr: { delayMs: 3000, mode: 'düz' },
+      termikArmed: true,
+    });
+    await new Promise((res) => setTimeout(res, 2500)); // 2 sn stall eşiğini de aş
+    const st = kka.getState();
+    return {
+      ok,
+      armed: st.termikArmed,
+      shortsThroughE: st.sim?.shortsThroughE ?? null,
+      shorts: st.sim?.shorts ?? null,
+      throughE: st.sim?.motor.throughE,
+    };
+  });
+  out.bSideFault = r; // beklenen: ok true; armed true; shortsThroughE []; shorts içinde e.m1.b var
+}
+
+/* ---- S5: seri iki e.m kutbundan geçen yol → throughE true → termik atar ---- */
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    const ok = kka.A.loadDoc({
+      v: 2,
+      cables: [
+        { id: 'sp1', a: 'sup.R', b: 'e.m1.a', color: '#b71c1c' },
+        { id: 'sp2', a: 'e.m1.b', b: 'e.m2.a', color: '#b71c1c' },
+        { id: 'sp3', a: 'e.m2.b', b: 'sup.U', color: '#b71c1c' },
+        { id: 'sp4', a: 'sup.S', b: 'sup.V', color: '#c9a227' },
+      ],
+      breakers: { motor: true, control: true },
+      zr: { delayMs: 3000, mode: 'düz' },
+      termikArmed: true,
+    });
+    await new Promise((res) => setTimeout(res, 500));
+    const settled = kka.getState();
+    const throughE = settled.sim?.motor.throughE;
+    const overCurrent = settled.sim?.motor.overCurrent;
+    const t0 = Date.now();
+    let tripped = false;
+    while (Date.now() - t0 < 8000) {
+      if (kka.getState().termikArmed === false) { tripped = true; break; }
+      await new Promise((res) => setTimeout(res, 40));
+    }
+    const st = kka.getState();
+    const res = { ok, throughE, overCurrent, tripped, armed: st.termikArmed };
+    kka.A.clearWires();
+    kka.A.termikArm();
+    return res;
+  });
+  out.seriesPoles = r; // beklenen: ok true; throughE true; overCurrent true; tripped true; armed false
+}
+
+/* ---- S4a: X–X2 köprüsü varken L1+N arızası e.m1 kutbundan geçerse termik atar ---- */
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    const ok = kka.A.loadDoc({
+      v: 2,
+      cables: [
+        { id: 's4a1', a: 'sup.X', b: 'sup.X2', color: '#b71c1c' },
+        { id: 's4a2', a: 'sup.R', b: 'e.m1.a', color: '#b71c1c' },
+        { id: 's4a3', a: 'e.m1.b', b: 'sup.Mp', color: '#262626' },
+      ],
+      breakers: { motor: true, control: true },
+      zr: { delayMs: 3000, mode: 'düz' },
+      termikArmed: true,
+    });
+    const t0 = Date.now();
+    let tripped = false;
+    while (Date.now() - t0 < 3000) {
+      if (kka.getState().termikArmed === false) { tripped = true; break; }
+      await new Promise((res) => setTimeout(res, 40));
+    }
+    const st = kka.getState();
+    const res = {
+      ok,
+      tripped,
+      armed: st.termikArmed,
+      shortsThroughE: st.sim?.shortsThroughE ?? null,
+      shorts: st.sim?.shorts ?? null,
+    };
+    kka.A.clearWires();
+    kka.A.termikArm();
+    return res;
+  });
+  out.spurBridgeLN = r; // beklenen: ok true; tripped true; armed false; shortsThroughE içinde e.m1.b ve/veya sup.Mp
+}
+
+/* ---- S4b: R–S yukarıda kısa ise e.m1 çıkışı spur uçtur → kısa devre atışı yok ---- */
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    const ok = kka.A.loadDoc({
+      v: 2,
+      cables: [
+        { id: 's4b1', a: 'sup.R', b: 'sup.S', color: '#b71c1c' },
+        { id: 's4b2', a: 'sup.S', b: 'e.m1.a', color: '#c9a227' },
+        { id: 's4b3', a: 'e.m1.b', b: 'sup.U', color: '#b71c1c' },
+      ],
+      breakers: { motor: true, control: true },
+      zr: { delayMs: 3000, mode: 'düz' },
+      termikArmed: true,
+    });
+    await new Promise((res) => setTimeout(res, 500));
+    const st = kka.getState();
+    const res = {
+      ok,
+      armed: st.termikArmed,
+      shortsThroughE: st.sim?.shortsThroughE ?? null,
+      shorts: st.sim?.shorts ?? null,
+    };
+    kka.A.clearWires();
+    kka.A.termikArm();
+    return res;
+  });
+  out.upstreamSpur = r; // beklenen: ok true; armed true; shortsThroughE []; shorts dolu
+}
+
+/* ---- S2: F3 kapalıyken doğrudan R→U / S→V kabloları motoru besleyemez ---- */
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    const ok = kka.A.loadDoc({
+      v: 2,
+      cables: [
+        { id: 's21', a: 'sup.R', b: 'sup.U', color: '#b71c1c' },
+        { id: 's22', a: 'sup.S', b: 'sup.V', color: '#c9a227' },
+      ],
+      breakers: { motor: false, control: true },
+      zr: { delayMs: 3000, mode: 'düz' },
+      termikArmed: true,
+    });
+    await new Promise((res) => setTimeout(res, 500));
+    const st = kka.getState();
+    return {
+      ok,
+      running: st.sim?.motor.running,
+      throughE: st.sim?.motor.throughE,
+      overCurrent: st.sim?.motor.overCurrent,
+      uHasL1: (st.sim?.pot.get('sup.U') ?? []).includes('L1'),
+      vHasL2: (st.sim?.pot.get('sup.V') ?? []).includes('L2'),
+      lampRed: st.sim?.lamps.red,
+    };
+  });
+  out.motorBreakerDirect = r; // beklenen: ok true; running false; uHasL1 false; vHasL2 false; lampRed true
+}
+
+/* ---- nötr çakışması: faz-faz yukarıda kısa, nötr kutuptan geçer → termik atar ---- */
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    const ok = kka.A.loadDoc({
+      v: 2,
+      cables: [
+        { id: 'nc1', a: 'sup.R', b: 'sup.S', color: '#b71c1c' },
+        { id: 'nc2', a: 'sup.S', b: 'e.m1.a', color: '#c9a227' },
+        { id: 'nc3', a: 'e.m1.b', b: 'sup.Mp', color: '#262626' },
+      ],
+      breakers: { motor: true, control: true },
+      zr: { delayMs: 3000, mode: 'düz' },
+      termikArmed: true,
+    });
+    const t0 = Date.now();
+    let tripped = false;
+    while (Date.now() - t0 < 3000) {
+      if (kka.getState().termikArmed === false) { tripped = true; break; }
+      await new Promise((res) => setTimeout(res, 40));
+    }
+    const st = kka.getState();
+    const res = {
+      ok,
+      tripped,
+      armed: st.termikArmed,
+      shortsThroughE: [...(st.sim?.shortsThroughE ?? [])],
+      shorts: [...(st.sim?.shorts ?? [])],
+    };
+    kka.A.clearWires();
+    kka.A.termikArm();
+    return res;
+  });
+  out.neutralConflict = r; // beklenen: ok true; tripped true; armed false; shortsThroughE dolu
+}
+
+/* ---- öğrenci köprüsü kutbu atlar: e.m1.a–e.m1.b kablosu pole sayılmaz → termik atmaz ---- */
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    const ok = kka.A.loadDoc({
+      v: 2,
+      cables: [
+        { id: 'jb1', a: 'sup.R', b: 'e.m1.a', color: '#b71c1c' },
+        { id: 'jb2', a: 'e.m1.a', b: 'e.m1.b', color: '#b71c1c' },
+        { id: 'jb3', a: 'e.m1.b', b: 'sup.U', color: '#b71c1c' },
+        { id: 'jb4', a: 'sup.S', b: 'sup.V', color: '#c9a227' },
+      ],
+      breakers: { motor: true, control: true },
+      zr: { delayMs: 3000, mode: 'düz' },
+      termikArmed: true,
+    });
+    await new Promise((res) => setTimeout(res, 2500));
+    const st = kka.getState();
+    return {
+      ok,
+      overCurrent: st.sim?.motor.overCurrent,
+      throughE: st.sim?.motor.throughE,
+      armed: st.termikArmed,
+      shortsThroughE: [...(st.sim?.shortsThroughE ?? [])],
+    };
+  });
+  out.jumperBypass = r; // beklenen: ok true; overCurrent true; throughE false; armed true; shortsThroughE []
 }
 
 /* ---- kayıt API'si ---- */

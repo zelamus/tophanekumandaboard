@@ -44,6 +44,8 @@ export interface SimOutput {
   pot: Map<string, Pot[]>;
   /** kısa devre: aynı uçta iki çakışan potansiyel birbirine değer */
   shorts: string[];
+  /** termik ana kutbundan (e.m1-m3.a→b) gelen çakışan potansiyelli kısa devre uçları */
+  shortsThroughE: string[];
   /** cihaz durumları (görsel + SimOutput'larda kullanılır) */
   dev: DeviceRuntime;
   /** sabit indikatör lambaları (1-4.) + beyaz lamba (5) */
@@ -56,6 +58,8 @@ export interface SimOutput {
     dir: 1 | 0 | -1;
     missingPhase: boolean;
     overCurrent: boolean;
+    /** U/V/W uçlarından en az biri potansiyeli termik ana kutbundan aldı */
+    throughE: boolean;
     stallTripDelayMs: number;
     /** Motor kontaktör çekili değilken de dönüyor: U/V/W doğrudan besleniyor. */
     directFeed: boolean;
