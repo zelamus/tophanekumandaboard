@@ -113,7 +113,8 @@ export class RelayEngine {
     // --- 2) Bobin çözümleninceye kadar graf + BFS tekrar edilir ---
     let reach: Map<string, Set<Pot>> = new Map();
     let throughReach: Map<string, Set<Pot>> = new Map();
-    let throughPoles: Map<string, Map<Pot, Set<string>>> = new Map();
+    let noPoleReach: Map<string, Set<Pot>> = new Map();
+    let reachByPole: Array<Map<string, Set<Pot>>> = [];
     let fullGraph: Map<string, string[]> = new Map();
     let unstable = false;
     let prev: CoilState = this.coils;
@@ -121,7 +122,8 @@ export class RelayEngine {
       const solved = this.reachable(adj, args.contacts(this.coils, this.zrClosed, args.termikArmed), args.sources);
       reach = solved.reach;
       throughReach = solved.throughE;
-      throughPoles = solved.throughPoles;
+      noPoleReach = solved.noPoleReach;
+      reachByPole = solved.reachByPole;
       fullGraph = solved.full;
       const energize = makeEnergizer(reach);
       const next: CoilState = {
@@ -157,7 +159,8 @@ export class RelayEngine {
       const solved = this.reachable(adj, args.contacts(this.coils, this.zrClosed, args.termikArmed), args.sources);
       reach = solved.reach;
       throughReach = solved.throughE;
-      throughPoles = solved.throughPoles;
+      noPoleReach = solved.noPoleReach;
+      reachByPole = solved.reachByPole;
       fullGraph = solved.full;
     }
 
@@ -217,7 +220,8 @@ export class RelayEngine {
       const solved = this.reachable(adj, args.contacts(this.coils, this.zrClosed, args.termikArmed), args.sources);
       reach = solved.reach;
       throughReach = solved.throughE;
-      throughPoles = solved.throughPoles;
+      noPoleReach = solved.noPoleReach;
+      reachByPole = solved.reachByPole;
       fullGraph = solved.full;
     }
 
@@ -316,28 +320,12 @@ export class RelayEngine {
       const hasN = set.has('N');
       if (nPhases >= 2 || (nPhases >= 1 && hasN)) shorts.push(tid);
     }
-    // Ana kutup kenarları çıkarılmış grafikte her a ucuna ulaşan potansiyeller:
-    // çakışma kutbun a tarafında zaten varsa b çıkışı yalnız spur uçtur.
-    const noPoleReach = new Map<string, Set<Pot>>();
-    const isPolePair = (a: string, b: string): boolean =>
-      (a === 'e.m1.a' && b === 'e.m1.b') || (a === 'e.m1.b' && b === 'e.m1.a') ||
-      (a === 'e.m2.a' && b === 'e.m2.b') || (a === 'e.m2.b' && b === 'e.m2.a') ||
-      (a === 'e.m3.a' && b === 'e.m3.b') || (a === 'e.m3.b' && b === 'e.m3.a');
-    for (const s of args.sources) {
-      const seen = new Set<string>([s.tid]);
-      const q: string[] = [s.tid];
-      while (q.length) {
-        const cur = q.shift()!;
-        let set = noPoleReach.get(cur);
-        if (!set) noPoleReach.set(cur, set = new Set());
-        set.add(s.pot);
-        for (const nx of fullGraph.get(cur) ?? []) {
-          if (isPolePair(cur, nx) || seen.has(nx)) continue;
-          seen.add(nx);
-          q.push(nx);
-        }
-      }
-    }
+    // Spur koruması kutba göre uygulanır: P yalnız X kutbundan ulaştıysa
+    // ve Q kutupsuz grafikte X girişinde (e.mX.a) zaten yoksa çakışma
+    // kutuptan geçer. Küresel çift kümesi kullanılmaz: X–X2 köprüsü
+    // L1|N çiftini her yerde bastırmamalı, gerçek arıza kutuptan geçer.
+    const POLE_INPUTS = ['e.m1.a', 'e.m2.a', 'e.m3.a'] as const;
+    const POLE_OUTPUTS = ['e.m1.b', 'e.m2.b', 'e.m3.b'] as const;
     const shortsThroughE: string[] = [];
     for (const tid of shorts) {
       const set = reach.get(tid);
@@ -350,17 +338,21 @@ export class RelayEngine {
         conflict.add(phasesPresent[0]);
         conflict.add('N');
       }
-      // Çakışan potansiyel bir ana kutuptan geldiyse sayılır. Çakışma kutbun
-      // a ucunda zaten oluşmuşsa (örn. R–S yukarıda kısa) kutup çıkışı yalnız
-      // spur uçtur: o uç termik atışı sayılmaz.
-      const poleA: Record<string, string> = { m1: 'e.m1.a', m2: 'e.m2.a', m3: 'e.m3.a' };
       let qualified = false;
-      for (const p of conflict) {
-        const poles = throughPoles.get(tid)?.get(p);
-        if (!poles) continue;
-        for (const m of poles) {
-          const aSet = noPoleReach.get(poleA[m]);
-          if ([...conflict].some((q) => q !== p && !(aSet?.has(q) ?? false))) qualified = true;
+      for (let pole = 0; pole < POLE_INPUTS.length && !qualified; pole++) {
+        const atInput = noPoleReach.get(POLE_INPUTS[pole]);
+        const atOutput = noPoleReach.get(POLE_OUTPUTS[pole]);
+        for (const p of conflict) {
+          if (qualified) break;
+          // P yalnız girişten (a) çıkışa (b) geçen kutupta sayılır:
+          // çıkışta zaten olan potansiyel a ucunda geri beslemedir.
+          const viaPole = (reachByPole[pole]?.get(tid)?.has(p) ?? false) &&
+            !(noPoleReach.get(tid)?.has(p) ?? false) &&
+            !(atOutput?.has(p) ?? false);
+          if (!viaPole) continue;
+          for (const q of conflict) {
+            if (q !== p && !(atInput?.has(q) ?? false)) qualified = true;
+          }
         }
       }
       if (qualified) shortsThroughE.push(tid);
@@ -373,7 +365,10 @@ export class RelayEngine {
   }
 
   /** Bir potansiyelin graf üzerinde ulaştığı tüm uçlar.
-   *  throughE: potansiyeli e.m1-m3 ana kutbundan (a→b yönünde) geçen yol ile alan uçlar. */
+   *  throughE: P tam ulaşımda var ama kutupsuz ulaşımda yoksa P uca ancak
+   *  ana kutuplardan (birden çok kutup seri de olabilir) geçerek ulaşır.
+   *  reachByPole[X] kutupsuz graf + yalnız X kutbu kenarıdır (X = m1, m2,
+   *  m3) ve yalnız shortsThroughE kutup-başına korumasında kullanılır. */
   private reachable(
     adj: Map<string, string[]>,
     contacts: ContactEdge[],
@@ -381,7 +376,8 @@ export class RelayEngine {
   ): {
     reach: Map<string, Set<Pot>>;
     throughE: Map<string, Set<Pot>>;
-    throughPoles: Map<string, Map<Pot, Set<string>>>;
+    noPoleReach: Map<string, Set<Pot>>;
+    reachByPole: Array<Map<string, Set<Pot>>>;
     full: Map<string, string[]>;
   } {
     // Temel graf (kablolar) kopyalanır; kapalı kontaklar üzerine eklenir
@@ -398,55 +394,62 @@ export class RelayEngine {
     };
     for (const c of contacts) if (c.closed) link(c.a, c.b);
 
-    const reach = new Map<string, Set<Pot>>();
-    const throughE = new Map<string, Set<Pot>>();
-    const throughPoles = new Map<string, Map<Pot, Set<string>>>();
     const addPot = (map: Map<string, Set<Pot>>, t: string, p: Pot): void => {
       let set = map.get(t);
       if (!set) map.set(t, set = new Set());
       set.add(p);
     };
-    const poleBit = (a: string, b: string): { name: string; bit: number } | null => {
-      if (a === 'e.m1.a' && b === 'e.m1.b') return { name: 'm1', bit: 1 };
-      if (a === 'e.m2.a' && b === 'e.m2.b') return { name: 'm2', bit: 2 };
-      if (a === 'e.m3.a' && b === 'e.m3.b') return { name: 'm3', bit: 4 };
-      return null;
+    const POLES: ReadonlyArray<readonly [string, string]> = [
+      ['e.m1.a', 'e.m1.b'],
+      ['e.m2.a', 'e.m2.b'],
+      ['e.m3.a', 'e.m3.b'],
+    ];
+    const poleIndex = (a: string, b: string): number => {
+      for (let i = 0; i < POLES.length; i++) {
+        if ((a === POLES[i][0] && b === POLES[i][1]) || (a === POLES[i][1] && b === POLES[i][0])) return i;
+      }
+      return -1;
     };
-    const addPole = (t: string, p: Pot, name: string): void => {
-      let byPot = throughPoles.get(t);
-      if (!byPot) throughPoles.set(t, byPot = new Map());
-      let set = byPot.get(p);
-      if (!set) byPot.set(p, set = new Set());
-      set.add(name);
-    };
-
-    for (const s of sources) {
-      addPot(reach, s.tid, s.pot);
-      const seen = new Set<string>([`${s.tid}|0`]);
-      const q: { tid: string; mask: number }[] = [{ tid: s.tid, mask: 0 }];
-      while (q.length) {
-        const cur = q.shift()!;
-        for (const nx of full.get(cur.tid) ?? []) {
-          addPot(reach, nx, s.pot);
-          const pole = poleBit(cur.tid, nx);
-          const mask = pole ? cur.mask | pole.bit : cur.mask;
-          if (mask !== 0) {
-            addPot(throughE, nx, s.pot);
-            if (pole) addPole(nx, s.pot, pole.name);
-            // mask'taki önceki kutupları da bu uca taşı (uzun yol üstü kayıt)
-            for (const [name, bit] of [['m1', 1], ['m2', 2], ['m3', 4]] as const) {
-              if (cur.mask & bit) addPole(nx, s.pot, name);
+    // allowPole(i): i kutbu bu ulaşımda kullanılabilir mi
+    const spread = (
+      allowPole: (pole: number) => boolean,
+      out: Map<string, Set<Pot>>,
+    ): void => {
+      for (const s of sources) {
+        addPot(out, s.tid, s.pot);
+        const seen = new Set<string>([s.tid]);
+        const q: string[] = [s.tid];
+        while (q.length) {
+          const cur = q.shift()!;
+          for (const nx of full.get(cur) ?? []) {
+            const pole = poleIndex(cur, nx);
+            if (pole >= 0 && !allowPole(pole)) continue;
+            addPot(out, nx, s.pot);
+            if (!seen.has(nx)) {
+              seen.add(nx);
+              q.push(nx);
             }
-          }
-          const key = `${nx}|${mask}`;
-          if (!seen.has(key)) {
-            seen.add(key);
-            q.push({ tid: nx, mask });
           }
         }
       }
+    };
+
+    const reach = new Map<string, Set<Pot>>();
+    spread(() => true, reach);
+    const noPoleReach = new Map<string, Set<Pot>>();
+    spread(() => false, noPoleReach);
+    const reachByPole = POLES.map((_, pole) => {
+      const byPole = new Map<string, Set<Pot>>();
+      spread((i) => i === pole, byPole);
+      return byPole;
+    });
+    const throughE = new Map<string, Set<Pot>>();
+    for (const [tid, set] of reach) {
+      for (const p of set) {
+        if (!(noPoleReach.get(tid)?.has(p) ?? false)) addPot(throughE, tid, p);
+      }
     }
-    return { reach, throughE, throughPoles, full };
+    return { reach, throughE, noPoleReach, reachByPole, full };
   }
 }
 

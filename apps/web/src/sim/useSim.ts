@@ -118,16 +118,15 @@ export function useSimLoop(): void {
       const dt = Math.max(0, t - last);
       last = t;
 
-      // F3 açık değilken RST → e.m besleme kabloları solve'a girmez: motor
-      // tarafı kesilir, sup.R/S/T potansiyeli ve lambaları canlı kalır.
-      // (Upstream besleme kablosunu öğrenci kablosu yaptı; F3 kenarı yok.)
-      const isRstFeedWire = (w: { a: string; b: string }): boolean =>
-        (['sup.R', 'sup.S', 'sup.T'].includes(w.a) && w.b.startsWith('e.m')) ||
-        (['sup.R', 'sup.S', 'sup.T'].includes(w.b) && w.a.startsWith('e.m'));
+      // F3 açık değilken sup.R/S/T'ye değen HER öğrenci kablosu solve'a
+      // girmez: doğrudan R→U kablosu da motoru besleyemez. sup.R/S/T
+      // potansiyeli kaynaklardan gelir; lambalar canlı kalır.
+      const isRstWire = (w: { a: string; b: string }): boolean =>
+        ['sup.R', 'sup.S', 'sup.T'].includes(w.a) || ['sup.R', 'sup.S', 'sup.T'].includes(w.b);
 
       const out = engineRef.current.solve({
         wires: st.cables
-          .filter((w) => st.breakers.motor || !isRstFeedWire(w))
+          .filter((w) => st.breakers.motor || !isRstWire(w))
           .map((w) => ({ a: w.a, b: w.b })),
         contacts: deviceContacts,
         termikArmed: st.termikArmed,

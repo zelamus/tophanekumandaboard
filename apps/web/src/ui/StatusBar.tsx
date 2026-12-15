@@ -54,7 +54,9 @@ function renderTelemetry(sim: SimOutput | null, zr: ZrConf) {
     pills.push(
       <div key="motor" className="telemetryPill warning">
         <span className="pulseDot warning" />
-        <span>Motor Uğultu (Aşırı Akım) — Termik Yakında Atacak</span>
+        <span>{sim.motor.throughE
+          ? 'Motor Uğultu (Aşırı Akım) — Termik Yakında Atacak'
+          : 'Motor Uğultu (Aşırı Akım) — Röle Üzerinden Geçmiyor'}</span>
       </div>
     );
   } else if (sim.motor.missingPhase) {

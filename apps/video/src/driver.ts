@@ -131,14 +131,13 @@ export function simulateAt(frame: number): FrameState {
       b2: (step >= BTN.press1 && step < BTN.release1) || (step >= BTN.press2 && step < BTN.release2),
     };
 
-    // F3 kapalıysa RST → e.m besleme kabloları solve'a girmez (useSim aynısı)
-    const isRstFeedWire = (w: { a: string; b: string }): boolean =>
-      (['sup.R', 'sup.S', 'sup.T'].includes(w.a) && w.b.startsWith('e.m')) ||
-      (['sup.R', 'sup.S', 'sup.T'].includes(w.b) && w.a.startsWith('e.m'));
+    // F3 kapalıysa sup.R/S/T'ye değen HER kablo solve'a girmez (useSim aynısı)
+    const isRstWire = (w: { a: string; b: string }): boolean =>
+      ['sup.R', 'sup.S', 'sup.T'].includes(w.a) || ['sup.R', 'sup.S', 'sup.T'].includes(w.b);
 
     const out = engine.solve({
       wires: cables
-        .filter((c) => breakers.motor || !isRstFeedWire(c))
+        .filter((c) => breakers.motor || !isRstWire(c))
         .map((c) => ({ a: c.a, b: c.b })),
       contacts: (coils, zrClosed, armed) => deviceContacts(pressed, coils, zrClosed, armed),
       termikArmed,
