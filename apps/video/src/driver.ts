@@ -9,10 +9,10 @@ import type { Cable } from '../../web/src/store';
 import { presetCables } from '../../web/src/presets';
 import { BTN, FPS, T5, WIRE_START, WIRE_STEP } from './timeline';
 
-/** useSim.ts PROBES kopyası — aynen korunur. R/S/T lambaları termik GİRİŞİNİ
- *  (e.m*.a) izler: yalnız F3 kapalı ve R/S/T → e.m*.a kablosu çekiliyken yanar */
+/** useSim.ts PROBES kopyası — aynen korunur. R/S/T lambaları besleme
+ *  uçlarını izler: paket açıkken yanar. F3 motor tarafını ayrıca keser. */
 const PROBES: SolveProbes = {
-  indicators: { red: 'e.m1.a', green: 'e.m2.a', yellow: 'e.m3.a', ctrl: 'sup.Rc' },
+  indicators: { red: 'sup.R', green: 'sup.S', yellow: 'sup.T', ctrl: 'sup.Rc' },
   lamp5: ['sup.X', 'sup.X2'],
   ext: { yellow: 'ext.fazY', red: 'ext.fazR', green: 'ext.fazG', gnd: 'ext.gnd' },
   motor: ['sup.U', 'sup.V', 'sup.W'],
@@ -79,7 +79,7 @@ function sources(
   const motorFeed = paket && !estop;
   const ctrlFeed = !estop;
   const list: { tid: string; pot: 'L1' | 'L2' | 'L3' | 'N' }[] = [];
-  if (motorFeed && breakers.motor) {
+  if (motorFeed) {
     list.push({ tid: 'sup.R', pot: 'L1' }, { tid: 'sup.S', pot: 'L2' }, { tid: 'sup.T', pot: 'L3' });
   }
   if (ctrlFeed) {
@@ -131,8 +131,15 @@ export function simulateAt(frame: number): FrameState {
       b2: (step >= BTN.press1 && step < BTN.release1) || (step >= BTN.press2 && step < BTN.release2),
     };
 
+    // F3 kapalıysa RST → e.m besleme kabloları solve'a girmez (useSim aynısı)
+    const isRstFeedWire = (w: { a: string; b: string }): boolean =>
+      (['sup.R', 'sup.S', 'sup.T'].includes(w.a) && w.b.startsWith('e.m')) ||
+      (['sup.R', 'sup.S', 'sup.T'].includes(w.b) && w.a.startsWith('e.m'));
+
     const out = engine.solve({
-      wires: cables.map((c) => ({ a: c.a, b: c.b })),
+      wires: cables
+        .filter((c) => breakers.motor || !isRstFeedWire(c))
+        .map((c) => ({ a: c.a, b: c.b })),
       contacts: (coils, zrClosed, armed) => deviceContacts(pressed, coils, zrClosed, armed),
       termikArmed,
       sources: sources(breakers),
@@ -141,8 +148,9 @@ export function simulateAt(frame: number): FrameState {
       probes: PROBES,
     });
 
-    // kısa devre → termik hemen atar (useSim'deki kuralın aynısı)
-    if (out.shorts.length > 0 && termikArmed) termikArmed = false;
+    // kısa devre akımı termik ana kutbundan geçtiyse termik hemen atar
+    // (useSim'deki kuralın aynısı; uğuldama atışı sürücüde yoktur)
+    if (out.shortsThroughE.length > 0 && termikArmed) termikArmed = false;
     sim = out;
   }
 

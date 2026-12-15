@@ -221,7 +221,7 @@ export function PresetPanel() {
                 aria-label={`"${p.name}" devresini panoya kur`}
                 onClick={() => void handleInstall(p)}
               >
-                <IconPlay style={{ width: 14, height: 14, marginRight: 6 }} />
+                <IconPlay className="btnIcon" />
                 <span>Devreyi Panoya Kur</span>
               </button>
             </div>

@@ -112,10 +112,17 @@ export class RelayEngine {
 
     // --- 2) Bobin çözümleninceye kadar graf + BFS tekrar edilir ---
     let reach: Map<string, Set<Pot>> = new Map();
+    let throughReach: Map<string, Set<Pot>> = new Map();
+    let throughPoles: Map<string, Map<Pot, Set<string>>> = new Map();
+    let fullGraph: Map<string, string[]> = new Map();
     let unstable = false;
     let prev: CoilState = this.coils;
     for (let iter = 0; iter < 12; iter++) {
-      reach = this.reachable(adj, args.contacts(this.coils, this.zrClosed, args.termikArmed), args.sources);
+      const solved = this.reachable(adj, args.contacts(this.coils, this.zrClosed, args.termikArmed), args.sources);
+      reach = solved.reach;
+      throughReach = solved.throughE;
+      throughPoles = solved.throughPoles;
+      fullGraph = solved.full;
       const energize = makeEnergizer(reach);
       const next: CoilState = {
         c1: energize(...args.probes.coils.c1),
@@ -147,7 +154,11 @@ export class RelayEngine {
       }
       // SON bobin durumuyla kontak grafiğini bir kez daha kur — böylece
       // pot/lamba/motor çıktıları görüntülenen bobinlerle tutarlı kalır.
-      reach = this.reachable(adj, args.contacts(this.coils, this.zrClosed, args.termikArmed), args.sources);
+      const solved = this.reachable(adj, args.contacts(this.coils, this.zrClosed, args.termikArmed), args.sources);
+      reach = solved.reach;
+      throughReach = solved.throughE;
+      throughPoles = solved.throughPoles;
+      fullGraph = solved.full;
     }
 
     // --- 3) Zaman rölesi zamanlaması (gerçek zaman, frame başına bir kez) ---
@@ -203,19 +214,40 @@ export class RelayEngine {
     // ZR kontağı bu karede değiştiyse: devre eşdeğerini yeniden kur — lamba/
     // motor/pot çıktıları YENİ kontakla aynı karede gelsin (1 kare gecikme yok).
     if (this.zrClosed !== zrClosedBefore) {
-      reach = this.reachable(adj, args.contacts(this.coils, this.zrClosed, args.termikArmed), args.sources);
+      const solved = this.reachable(adj, args.contacts(this.coils, this.zrClosed, args.termikArmed), args.sources);
+      reach = solved.reach;
+      throughReach = solved.throughE;
+      throughPoles = solved.throughPoles;
+      fullGraph = solved.full;
     }
 
     // --- 4) Lamba / motor çıktıları ---
     const hasPhase = (t: string): boolean =>
       reach.get(t)?.has('L1') === true || reach.get(t)?.has('L2') === true || reach.get(t)?.has('L3') === true;
+    // Beyaz lamba (5): iki ucu son grafikte bağlı olmalı ve faz+nötr taşımalı.
+    const lampConnected = ((): boolean => {
+      const [a, b] = args.probes.lamp5;
+      const seen = new Set<string>([a]);
+      const q: string[] = [a];
+      while (q.length) {
+        const cur = q.shift()!;
+        if (cur === b) return true;
+        for (const nx of fullGraph.get(cur) ?? []) {
+          if (!seen.has(nx)) {
+            seen.add(nx);
+            q.push(nx);
+          }
+        }
+      }
+      return seen.has(b);
+    })();
     const lamps = {
       red: hasPhase(args.probes.indicators.red),
       green: hasPhase(args.probes.indicators.green),
       yellow: hasPhase(args.probes.indicators.yellow),
       ctrl: hasPhase(args.probes.indicators.ctrl),
-      white: hasPhase(args.probes.lamp5[0]) && reach.get(args.probes.lamp5[1])?.has('N') === true ||
-             hasPhase(args.probes.lamp5[1]) && reach.get(args.probes.lamp5[0])?.has('N') === true,
+      white: lampConnected && (hasPhase(args.probes.lamp5[0]) && reach.get(args.probes.lamp5[1])?.has('N') === true ||
+             hasPhase(args.probes.lamp5[1]) && reach.get(args.probes.lamp5[0])?.has('N') === true),
     };
     // Harici sinyal lambaları simetrik: lambaden faz+N hangi uçtan gelirse
     // gelsin yanmalıdır (gerçekte kutup yönü önemsiz).
@@ -257,35 +289,101 @@ export class RelayEngine {
     const anyContactor =
       dev.contactors.c1 || dev.contactors.c2 || dev.contactors.c3 || dev.contactors.c4;
     const directFeed = running && !anyContactor;
+    const motorThroughE = [u, v, w].some((tid) => (throughReach.get(tid)?.size ?? 0) > 0);
     const motor = {
       running,
       dir: (all && distinct ? (fwd ? 1 : -1) : 0) as MotorDir,
       missingPhase: (!all && (up !== null || vp !== null || wp !== null)) || (all && !distinct),
       overCurrent: faultPhases || faultNeutral,
+      throughE: motorThroughE,
       stallTripDelayMs: faultPhases ? 2000 : 6000,
       directFeed,
     };
 
     // --- 5) Kısa devre tespiti: aynı uçta çakışan potansiyeller ---
+    // X–X2 köprüsü beyaz lamba devresidir: iki uç bağlı ve yalnız L1/N varsa
+    // kısa devre sayılmaz.
+    const [lampA, lampB] = args.probes.lamp5;
+    const onlyL1N = (tid: string): boolean => {
+      const set = reach.get(tid);
+      return !set || (!set.has('L2') && !set.has('L3'));
+    };
+    const lampExempt = lampConnected && onlyL1N(lampA) && onlyL1N(lampB);
     const shorts: string[] = [];
     for (const [tid, set] of reach) {
+      if ((tid === lampA || tid === lampB) && lampExempt) continue;
       const nPhases = PHASES.filter((p) => set.has(p)).length;
       const hasN = set.has('N');
       if (nPhases >= 2 || (nPhases >= 1 && hasN)) shorts.push(tid);
+    }
+    // Ana kutup kenarları çıkarılmış grafikte her a ucuna ulaşan potansiyeller:
+    // çakışma kutbun a tarafında zaten varsa b çıkışı yalnız spur uçtur.
+    const noPoleReach = new Map<string, Set<Pot>>();
+    const isPolePair = (a: string, b: string): boolean =>
+      (a === 'e.m1.a' && b === 'e.m1.b') || (a === 'e.m1.b' && b === 'e.m1.a') ||
+      (a === 'e.m2.a' && b === 'e.m2.b') || (a === 'e.m2.b' && b === 'e.m2.a') ||
+      (a === 'e.m3.a' && b === 'e.m3.b') || (a === 'e.m3.b' && b === 'e.m3.a');
+    for (const s of args.sources) {
+      const seen = new Set<string>([s.tid]);
+      const q: string[] = [s.tid];
+      while (q.length) {
+        const cur = q.shift()!;
+        let set = noPoleReach.get(cur);
+        if (!set) noPoleReach.set(cur, set = new Set());
+        set.add(s.pot);
+        for (const nx of fullGraph.get(cur) ?? []) {
+          if (isPolePair(cur, nx) || seen.has(nx)) continue;
+          seen.add(nx);
+          q.push(nx);
+        }
+      }
+    }
+    const shortsThroughE: string[] = [];
+    for (const tid of shorts) {
+      const set = reach.get(tid);
+      if (!set) continue;
+      const phasesPresent = PHASES.filter((p) => set.has(p));
+      const conflict = new Set<Pot>();
+      if (phasesPresent.length >= 2) {
+        for (const p of phasesPresent) conflict.add(p);
+      } else if (phasesPresent.length === 1 && set.has('N')) {
+        conflict.add(phasesPresent[0]);
+        conflict.add('N');
+      }
+      // Çakışan potansiyel bir ana kutuptan geldiyse sayılır. Çakışma kutbun
+      // a ucunda zaten oluşmuşsa (örn. R–S yukarıda kısa) kutup çıkışı yalnız
+      // spur uçtur: o uç termik atışı sayılmaz.
+      const poleA: Record<string, string> = { m1: 'e.m1.a', m2: 'e.m2.a', m3: 'e.m3.a' };
+      let qualified = false;
+      for (const p of conflict) {
+        const poles = throughPoles.get(tid)?.get(p);
+        if (!poles) continue;
+        for (const m of poles) {
+          const aSet = noPoleReach.get(poleA[m]);
+          if ([...conflict].some((q) => q !== p && !(aSet?.has(q) ?? false))) qualified = true;
+        }
+      }
+      if (qualified) shortsThroughE.push(tid);
     }
 
     const pot = new Map<string, Pot[]>();
     for (const [k, set] of reach) pot.set(k, [...set].sort());
 
-    return { pot, dev, lamps, ext, motor, shorts, unstable };
+    return { pot, dev, lamps, ext, motor, shorts, shortsThroughE, unstable };
   }
 
-  /** Bir potansiyelin graf üzerinde ulaştığı tüm uçlar */
+  /** Bir potansiyelin graf üzerinde ulaştığı tüm uçlar.
+   *  throughE: potansiyeli e.m1-m3 ana kutbundan (a→b yönünde) geçen yol ile alan uçlar. */
   private reachable(
     adj: Map<string, string[]>,
     contacts: ContactEdge[],
     sources: readonly { tid: string; pot: Pot }[],
-  ): Map<string, Set<Pot>> {
+  ): {
+    reach: Map<string, Set<Pot>>;
+    throughE: Map<string, Set<Pot>>;
+    throughPoles: Map<string, Map<Pot, Set<string>>>;
+    full: Map<string, string[]>;
+  } {
     // Temel graf (kablolar) kopyalanır; kapalı kontaklar üzerine eklenir
     const full = new Map<string, string[]>();
     for (const [k, list] of adj) full.set(k, [...list]);
@@ -301,28 +399,54 @@ export class RelayEngine {
     for (const c of contacts) if (c.closed) link(c.a, c.b);
 
     const reach = new Map<string, Set<Pot>>();
-    const addPot = (t: string, p: Pot): void => {
-      let set = reach.get(t);
-      if (!set) reach.set(t, set = new Set());
+    const throughE = new Map<string, Set<Pot>>();
+    const throughPoles = new Map<string, Map<Pot, Set<string>>>();
+    const addPot = (map: Map<string, Set<Pot>>, t: string, p: Pot): void => {
+      let set = map.get(t);
+      if (!set) map.set(t, set = new Set());
       set.add(p);
+    };
+    const poleBit = (a: string, b: string): { name: string; bit: number } | null => {
+      if (a === 'e.m1.a' && b === 'e.m1.b') return { name: 'm1', bit: 1 };
+      if (a === 'e.m2.a' && b === 'e.m2.b') return { name: 'm2', bit: 2 };
+      if (a === 'e.m3.a' && b === 'e.m3.b') return { name: 'm3', bit: 4 };
+      return null;
+    };
+    const addPole = (t: string, p: Pot, name: string): void => {
+      let byPot = throughPoles.get(t);
+      if (!byPot) throughPoles.set(t, byPot = new Map());
+      let set = byPot.get(p);
+      if (!set) byPot.set(p, set = new Set());
+      set.add(name);
     };
 
     for (const s of sources) {
-      addPot(s.tid, s.pot);
-      const seen = new Set<string>([s.tid]);
-      const q: string[] = [s.tid];
+      addPot(reach, s.tid, s.pot);
+      const seen = new Set<string>([`${s.tid}|0`]);
+      const q: { tid: string; mask: number }[] = [{ tid: s.tid, mask: 0 }];
       while (q.length) {
         const cur = q.shift()!;
-        for (const nx of full.get(cur) ?? []) {
-          addPot(nx, s.pot);
-          if (!seen.has(nx)) {
-            seen.add(nx);
-            q.push(nx);
+        for (const nx of full.get(cur.tid) ?? []) {
+          addPot(reach, nx, s.pot);
+          const pole = poleBit(cur.tid, nx);
+          const mask = pole ? cur.mask | pole.bit : cur.mask;
+          if (mask !== 0) {
+            addPot(throughE, nx, s.pot);
+            if (pole) addPole(nx, s.pot, pole.name);
+            // mask'taki önceki kutupları da bu uca taşı (uzun yol üstü kayıt)
+            for (const [name, bit] of [['m1', 1], ['m2', 2], ['m3', 4]] as const) {
+              if (cur.mask & bit) addPole(nx, s.pot, name);
+            }
+          }
+          const key = `${nx}|${mask}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            q.push({ tid: nx, mask });
           }
         }
       }
     }
-    return reach;
+    return { reach, throughE, throughPoles, full };
   }
 }
 

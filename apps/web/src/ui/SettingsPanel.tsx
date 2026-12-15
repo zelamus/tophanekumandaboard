@@ -93,7 +93,7 @@ export function SettingsPanel() {
         </div>
 
         {settings.sfx.on && (
-          <div className="sliderGroup" style={{ marginTop: 12 }}>
+          <div className="sliderGroup spaced">
             <div className="sliderLabels">
               <span className="sliderSub" id="sfx-vol-label">Ses Seviyesi</span>
               <span className="sliderValue">%{tr0(settings.sfx.vol * 100)}</span>

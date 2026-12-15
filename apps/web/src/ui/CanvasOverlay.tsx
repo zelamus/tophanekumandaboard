@@ -6,7 +6,7 @@ export function CanvasOverlay() {
   const cableCount = st.cables.length;
 
   return (
-    <div className="canvasOverlay" style={{ pointerEvents: 'none' }}>
+    <div className="canvasOverlay">
       {/* Sol Alt / Sol Üst: Kablo Sayacı ve İpuçları */}
       <div className="canvasFloatingPill left">
         <span className="pillDot" />
@@ -22,7 +22,7 @@ export function CanvasOverlay() {
               aria-label="Seçili kabloyu sil"
               onClick={() => A.delSelected()}
             >
-              <IconTrash style={{ width: 13, height: 13 }} />
+              <IconTrash className="btnIcon" />
               <span>Sil</span>
             </button>
           </>

@@ -1,7 +1,7 @@
 // RAF döngüsü: kablolara + cihaz durumlarına göre RelayEngine.solve çağrılır.
-// Kısa devre otomatik olarak termiği atar (e.tc açılır → kumanda kopar).
-// Motor faz hatası (sargı akımı): faz-faz ~2 sn, faz-nötr dönüş yolu ~6 sn
-// içinde termik atar (ters-zaman kaba sınıflandırma).
+// Akım termik ana kutbundan geçerse kısa devre termiği atar (e.tc açılır).
+// Motor faz hatası (sargı akımı, akım e.m kutbundan geçerse): faz-faz ~2 sn,
+// faz-nötr dönüş yolu ~6 sn içinde termik atar (ters-zaman kaba sınıflandırma).
 
 import { useEffect, useRef } from 'react';
 import { RelayEngine } from './engine';
@@ -10,9 +10,9 @@ import { A, getState } from '../store';
 import type { CoilState, SolveProbes } from './engine';
 
 const PROBES: SolveProbes = {
-  // R/S/T lambaları termik GİRİŞİNİ (e.m*.a) izler: yalnız F3 kapalı ve
-  // R/S/T → e.m*.a kablosu çekiliyken yanar
-  indicators: { red: 'e.m1.a', green: 'e.m2.a', yellow: 'e.m3.a', ctrl: 'sup.Rc' },
+  // R/S/T lambaları besleme uçlarını izler: paket açıkken yanar.
+  // F3 yalnız RST → e.m besleme yolunu ayrıca keser (aşağıdaki kablo filtresi).
+  indicators: { red: 'sup.R', green: 'sup.S', yellow: 'sup.T', ctrl: 'sup.Rc' },
   lamp5: ['sup.X', 'sup.X2'],
   ext: { yellow: 'ext.fazY', red: 'ext.fazR', green: 'ext.fazG', gnd: 'ext.gnd' },
   motor: ['sup.U', 'sup.V', 'sup.W'],
@@ -118,18 +118,27 @@ export function useSimLoop(): void {
       const dt = Math.max(0, t - last);
       last = t;
 
+      // F3 açık değilken RST → e.m besleme kabloları solve'a girmez: motor
+      // tarafı kesilir, sup.R/S/T potansiyeli ve lambaları canlı kalır.
+      // (Upstream besleme kablosunu öğrenci kablosu yaptı; F3 kenarı yok.)
+      const isRstFeedWire = (w: { a: string; b: string }): boolean =>
+        (['sup.R', 'sup.S', 'sup.T'].includes(w.a) && w.b.startsWith('e.m')) ||
+        (['sup.R', 'sup.S', 'sup.T'].includes(w.b) && w.a.startsWith('e.m'));
+
       const out = engineRef.current.solve({
-        wires: st.cables.map((w) => ({ a: w.a, b: w.b })),
+        wires: st.cables
+          .filter((w) => st.breakers.motor || !isRstFeedWire(w))
+          .map((w) => ({ a: w.a, b: w.b })),
         contacts: deviceContacts,
         termikArmed: st.termikArmed,
         sources: (() => {
           // Paket şalter yalnız GÜÇ tarafını (R/S/T) keser; kumanda devresi
           // (Mp/X/X2 + F1 çıkışı Rc) paketten bağımsızdır. Acil stop basılıyken
-          // pano TAMAMEN beslemesiz kalır. F3 R/S/T kaynağını, F1 Rc'yi keser.
+          // pano TAMAMEN beslemesiz kalır. F3 RST → e.m yolunu, F1 Rc'yi keser.
           const motorFeed = st.paket && !st.estop;
           const ctrlFeed = !st.estop;
           const list: { tid: string; pot: Pot }[] = [];
-          if (motorFeed && st.breakers.motor) {
+          if (motorFeed) {
             list.push({ tid: 'sup.R', pot: 'L1' }, { tid: 'sup.S', pot: 'L2' }, { tid: 'sup.T', pot: 'L3' });
           }
           if (ctrlFeed) {
@@ -143,12 +152,12 @@ export function useSimLoop(): void {
         probes: PROBES,
       });
 
-      // kısa devre → termik hemen atar
-      if (out.shorts.length > 0 && st.termikArmed) A.termikTrip();
+      // kısa devre akımı termik ana kutbundan geçtiyse termik hemen atar
+      if (out.shortsThroughE.length > 0 && st.termikArmed) A.termikTrip();
 
       // sargı akımı (uğuldama) — ters-zaman kaba sınıf: kilitli rotor (faz-faz)
       // ~2 sn'de atar; faz-nötr dönüş yolu ~6 sn'de; arıza kalkınca sayaç sıfırlanır
-      if (out.motor.overCurrent) {
+      if (out.motor.overCurrent && out.motor.throughE) {
         stallRef.current += dt;
         if (stallRef.current >= out.motor.stallTripDelayMs && st.termikArmed) A.termikTrip();
       } else {

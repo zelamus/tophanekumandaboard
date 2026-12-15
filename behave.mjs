@@ -346,7 +346,7 @@ await loadPreset('t6');
   out.t6 = r; // beklenen: during {c1:true,motor:true}; latched aynı; stopped {c1:false,motor:false,extRed:true}; after_release duruyor; stable true
 }
 
-/* ---- kısa devre: sup.R → sup.S → termik atar → e.tc açılır → K1 düşer ---- */
+/* ---- kısa devre: e.m1.b → e.m2.b köprüsü → termik atar → e.tc açılır → K1 düşer ---- */
 await loadPreset('t6');
 {
   const r = await page.evaluate(async () => {
@@ -357,18 +357,13 @@ await loadPreset('t6');
       c1: kka.getState().sim?.dev.contactors.c1,
       devArmed: kka.getState().sim?.dev.termik.armed,
     };
-    kka.A.clickTerminal('sup.R');
-    kka.A.clickTerminal('sup.S');
-    // termik cihaz durumuna geçene kadar bekle (rAF gecikmesi değişken)
-    await new Promise((res) => {
-      const t0 = Date.now();
-      const check = () => {
-        const dev = kka.getState().sim?.dev.termik.armed;
-        if (dev === false || Date.now() - t0 > 2500) return res();
-        setTimeout(check, 100);
-      };
-      check();
-    });
+    kka.A.clickTerminal('e.m1.b');
+    kka.A.clickTerminal('e.m2.b');
+    // atışın motora yansıması bir sonraki çözüme kadar bekle (yavaş karede yarış yok)
+    for (let i = 0; i < 25; i++) {
+      await new Promise((res) => setTimeout(res, 200));
+      if (kka.getState().sim?.dev.termik.armed === false) break;
+    }
     const st = kka.getState();
     // temizle
     kka.A.clearWires();
@@ -382,10 +377,11 @@ await loadPreset('t6');
         c1Dropped: st.sim?.dev.contactors.c1 === false, // e.tc açıldı → kumanda koparı
         motorStopped: st.sim?.motor.running === false,
         shorts: st.sim?.shorts.length ?? 0,
+        shortsThroughE: st.sim?.shortsThroughE.length ?? 0,
       },
     };
   });
-  out.short = r; // beklenen: pre {c1:true,devArmed:true}; post {storeArmed:false,devArmed:false,c1Dropped:true,motorStopped:true,shorts>0}
+  out.short = r; // beklenen: pre {c1:true,devArmed:true}; post {storeArmed:false,devArmed:false,c1Dropped:true,motorStopped:true,shorts>0,shortsThroughE>0}
 }
 
 /* ---- ZR: d2 bobinine güç → süre sonunda kontak kapanır ---- */
@@ -438,27 +434,32 @@ await loadPreset('t4');
   out.zrTers = r; // beklenen: true / true / <800 / false
 }
 
-/* ---- stall: önce tek faz (akım yok), 2. fazla faz-faz hatası → ~2 sn'de termik atar ---- */
+/* ---- stall: önce tek faz (akım yok), 2. fazla faz-faz hatası → ~2 sn'de termik atar ----
+   Besleme termik ana kutbundan geçer: R→e.m1.a, e.m1.b→U / S→e.m2.a, e.m2.b→V */
 await loadPreset('t4');
 {
   const r = await page.evaluate(async () => {
     const kka = window.__kka;
     kka.A.clickTerminal('sup.R');
+    kka.A.clickTerminal('e.m1.a');
+    kka.A.clickTerminal('e.m1.b');
     kka.A.clickTerminal('sup.U'); // yalnız 1 faz → akım yolu yok, termik ısınmaz
     await new Promise((res) => setTimeout(res, 1500));
     const early = kka.getState(); // ~1.5 sn: hâlâ armed
     kka.A.clickTerminal('sup.S');
-    kka.A.clickTerminal('sup.V'); // 2 faz → sargıdan akım akar (uğuldama)
+    kka.A.clickTerminal('e.m2.a');
+    kka.A.clickTerminal('e.m2.b');
+    kka.A.clickTerminal('sup.V'); // 2 faz e.m üzerinden → sargıdan akım akar (uğuldama)
     await new Promise((res) => setTimeout(res, 5300)); // 2 sn faz-faz eşiği İKİNCİ fazdan sonra başlar (5.3 sn bekleme rahat kapsar)
     const late = kka.getState(); // termik atmış olmalı
     kka.A.clearWires();
     kka.A.termikArm();
     return {
-      early: { missing: early.sim?.motor.missingPhase, overCurrent: early.sim?.motor.overCurrent, armed: early.termikArmed },
-      late: { storeArmed: late.termikArmed, devArmed: late.sim?.dev.termik.armed },
+      early: { missing: early.sim?.motor.missingPhase, overCurrent: early.sim?.motor.overCurrent, throughE: early.sim?.motor.throughE, armed: early.termikArmed },
+      late: { storeArmed: late.termikArmed, devArmed: late.sim?.dev.termik.armed, throughE: late.sim?.motor.throughE },
     };
   });
-  out.stall = r; // beklenen: early {missing:true, overCurrent:false, armed:true}; late {storeArmed:false, devArmed:false}
+  out.stall = r; // beklenen: early {missing:true, overCurrent:false, throughE:true, armed:true}; late {storeArmed:false, devArmed:false, throughE:true}
 }
 
 /* ---- kayıt API'si ---- */

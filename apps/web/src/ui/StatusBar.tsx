@@ -120,7 +120,7 @@ function renderTelemetry(sim: SimOutput | null, zr: ZrConf) {
   if (!sim.dev.termik.armed) {
     pills.push(
       <div key="termik" className="telemetryPill danger">
-        <IconAlert style={{ width: 13, height: 13, marginRight: 4 }} />
+        <IconAlert className="alertIcon" />
         <span>Termik Attı</span>
       </div>
     );
@@ -164,7 +164,7 @@ export function StatusBar() {
           <HardwareLed on={sim?.lamps.green === true} color="#34c759" label="L2" title="L2 Fazı (Yeşil Lamba)" />
           <HardwareLed on={sim?.lamps.yellow === true} color="#ffcc00" label="L3" title="L3 Fazı (Sarı Lamba)" />
           <HardwareLed on={sim?.lamps.ctrl === true} color="#ff9500" label="Rc" title="Rc Kumanda Fazı" />
-          <HardwareLed on={sim?.lamps.white === true} color="#f2f2f7" label="N" title="Nötr / Besleme Tam" />
+          <HardwareLed on={sim?.lamps.white === true} color="#f2f2f7" label="X" title="Beyaz Lamba (X–X2 köprülü)" />
         </div>
 
         <span className="statusDivider" aria-hidden="true" />
@@ -184,14 +184,14 @@ export function StatusBar() {
           <div className="shortCircuitAlert" role="alert" aria-live="assertive">
             <IconAlert className="alertIcon" />
             <span className="alertMsg">
-              Kısa Devre Algılandı! ({shorted.length} Terminal) — Termik attı, kumanda koptu.
+              Kısa Devre Algılandı! ({shorted.length} Terminal) — Termik yalnız röle üzerinden akımda atar.
             </span>
             <button
               type="button"
               className="alertResetBtn"
               onClick={() => A.termikArm()}
             >
-              <IconRefresh style={{ width: 12, height: 12, marginRight: 4 }} />
+              <IconRefresh className="btnIcon" />
               <span>Termiği sıfırla</span>
             </button>
           </div>

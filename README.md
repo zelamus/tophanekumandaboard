@@ -1,4 +1,4 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<img src="apps/web/public/tophane-logo.png" width="64" height="64" alt="">
 
 # tophanekumandaboard — Pano Simülatörü
 
@@ -120,4 +120,4 @@ visual_spec.md          gerçek fotoğraftan okunmuş görsel envanter
 
 Pano sanatı kasıtlı olarak kilitlidir: `geometry.ts` koordinatları ve `styles.css`
 pano sınıfları değiştirilmez; arayüz kabuğu bu kilitin çevresinde tasarlanır.
-Simge: `apps/web/public/icon.svg`.
+Simge: `apps/web/public/tophane-logo.png` (uygulama logosu ve favicon); `apps/web/public/icon.svg` de korunur.
