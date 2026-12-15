@@ -127,7 +127,7 @@ export function applyTheme(corrected: 'dark' | 'light'): void {
     document.documentElement.dataset.theme = corrected;
     // Tarayıcı çerçevesi de temayı izlesin (R2 GLM #11 / DeepSeek #8)
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', corrected === 'light' ? '#f2f2f7' : '#0d0e11');
+    if (meta) meta.setAttribute('content', corrected === 'light' ? '#fbfbfc' : '#0a0a0a');
   }
 }
 

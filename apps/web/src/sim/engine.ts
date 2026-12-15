@@ -332,11 +332,9 @@ export class RelayEngine {
       if (!set) continue;
       const phasesPresent = PHASES.filter((p) => set.has(p));
       const conflict = new Set<Pot>();
-      if (phasesPresent.length >= 2) {
+      if (phasesPresent.length >= 1) {
         for (const p of phasesPresent) conflict.add(p);
-      } else if (phasesPresent.length === 1 && set.has('N')) {
-        conflict.add(phasesPresent[0]);
-        conflict.add('N');
+        if (set.has('N')) conflict.add('N');
       }
       let qualified = false;
       for (let pole = 0; pole < POLE_INPUTS.length && !qualified; pole++) {
@@ -423,7 +421,8 @@ export class RelayEngine {
           const cur = q.shift()!;
           for (const nx of full.get(cur) ?? []) {
             const pole = poleIndex(cur, nx);
-            if (pole >= 0 && !allowPole(pole)) continue;
+            const isWire = adj.get(cur)?.includes(nx) ?? false;
+            if (pole >= 0 && !allowPole(pole) && !isWire) continue;
             addPot(out, nx, s.pot);
             if (!seen.has(nx)) {
               seen.add(nx);

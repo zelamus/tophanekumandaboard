@@ -619,6 +619,71 @@ await loadPreset('t4');
   out.motorBreakerDirect = r; // beklenen: ok true; running false; uHasL1 false; vHasL2 false; lampRed true
 }
 
+/* ---- nötr çakışması: faz-faz yukarıda kısa, nötr kutuptan geçer → termik atar ---- */
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    const ok = kka.A.loadDoc({
+      v: 2,
+      cables: [
+        { id: 'nc1', a: 'sup.R', b: 'sup.S', color: '#b71c1c' },
+        { id: 'nc2', a: 'sup.S', b: 'e.m1.a', color: '#c9a227' },
+        { id: 'nc3', a: 'e.m1.b', b: 'sup.Mp', color: '#262626' },
+      ],
+      breakers: { motor: true, control: true },
+      zr: { delayMs: 3000, mode: 'düz' },
+      termikArmed: true,
+    });
+    const t0 = Date.now();
+    let tripped = false;
+    while (Date.now() - t0 < 3000) {
+      if (kka.getState().termikArmed === false) { tripped = true; break; }
+      await new Promise((res) => setTimeout(res, 40));
+    }
+    const st = kka.getState();
+    const res = {
+      ok,
+      tripped,
+      armed: st.termikArmed,
+      shortsThroughE: [...(st.sim?.shortsThroughE ?? [])],
+      shorts: [...(st.sim?.shorts ?? [])],
+    };
+    kka.A.clearWires();
+    kka.A.termikArm();
+    return res;
+  });
+  out.neutralConflict = r; // beklenen: ok true; tripped true; armed false; shortsThroughE dolu
+}
+
+/* ---- öğrenci köprüsü kutbu atlar: e.m1.a–e.m1.b kablosu pole sayılmaz → termik atmaz ---- */
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    const ok = kka.A.loadDoc({
+      v: 2,
+      cables: [
+        { id: 'jb1', a: 'sup.R', b: 'e.m1.a', color: '#b71c1c' },
+        { id: 'jb2', a: 'e.m1.a', b: 'e.m1.b', color: '#b71c1c' },
+        { id: 'jb3', a: 'e.m1.b', b: 'sup.U', color: '#b71c1c' },
+        { id: 'jb4', a: 'sup.S', b: 'sup.V', color: '#c9a227' },
+      ],
+      breakers: { motor: true, control: true },
+      zr: { delayMs: 3000, mode: 'düz' },
+      termikArmed: true,
+    });
+    await new Promise((res) => setTimeout(res, 2500));
+    const st = kka.getState();
+    return {
+      ok,
+      overCurrent: st.sim?.motor.overCurrent,
+      throughE: st.sim?.motor.throughE,
+      armed: st.termikArmed,
+      shortsThroughE: [...(st.sim?.shortsThroughE ?? [])],
+    };
+  });
+  out.jumperBypass = r; // beklenen: ok true; overCurrent true; throughE false; armed true; shortsThroughE []
+}
+
 /* ---- kayıt API'si ---- */
 {
   const doc = await page.evaluate(() => {

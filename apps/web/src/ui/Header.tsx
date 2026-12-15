@@ -75,7 +75,7 @@ export function Header({ sidebarOpen, onToggleSidebar }: HeaderProps) {
       {/* Sol: Logo ve Başlık */}
       <div className="headerLeft">
         <div className="appBadge" aria-hidden="true">
-          <img src="/tophane-logo.png" alt="" />
+          <img src={`${import.meta.env.BASE_URL}tophane-logo.png`} alt="" />
         </div>
         <div className="appTitles">
           <div className="appTitleRow">
