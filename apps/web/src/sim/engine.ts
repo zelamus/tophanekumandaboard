@@ -13,7 +13,7 @@
 //     köprüleri (e.m1-m3) kapalı kalmaya devam eder (gerçek kart davranışı).
 //     Termik durumu mağazadan (SolveArgs.termikArmed) gelir — tek doğruluk kaynağı.
 
-import type { ContactEdge, DeviceRuntime, Pot, SimOutput, TimerConfig } from './model';
+import type { ContactEdge, DeviceRuntime, MotorFaz, Pot, SimOutput, TimerConfig } from './model';
 import { PHASES } from './model';
 
 /** Bobin durumları (frame'ler arasında saklanır) */
@@ -57,6 +57,8 @@ export interface SolveArgs {
   dtMs: number;
   /** ZR zaman rölesi ayarı */
   zr: TimerConfig;
+  /** Motor tipi — 1 fazlı kipte U/V/W yorum değişir (aşağıdaki motor çözümü) */
+  motorFaz: MotorFaz;
   probes: SolveProbes;
 }
 
@@ -266,16 +268,43 @@ export class RelayEngine {
     // Motor: üç uçta da faz olmalı; faz sırası yönü belirler. Gerçek üç fazlı
     // asenkron motor hem ileri hem geri (döngüsel) sırada döner; birbiriyle
     // tekrar eden faz dizisi (ör. L1,L1,L2) ise motor dönmez.
+    // Bir fazlı yardımcı sargılı motorda (TEMRİN 19/20) uçlar şöyledir:
+    // U ana sargı, V yardımcı sargı (kondansatör C + santrifüj SA motor
+    // içinde modellenir), W ortak nötr dönüşü. Motor ana+yardımcı aynı
+    // fazda ve W'den N dönüşü varken kalkar; yön yardımcı akımın yönüyle
+    // değişir — pano yardımcı sargıya tek uç (V) verir, o yüzden geri yön
+    // K2 kontaktörünün çekili olmasıyla ayırt edilir (K1 ileri besler).
     const [u, v, w] = args.probes.motor;
     const up = firstPhase(reach, u);
     const vp = firstPhase(reach, v);
     const wp = firstPhase(reach, w);
+    const wHasN = reach.get(w)?.has('N') === true;
+    const anyKontaktor1 =
+      dev.contactors.c1 || dev.contactors.c2 || dev.contactors.c3 || dev.contactors.c4;
+    let motorOut: SimOutput['motor'] | null = null;
+    if (args.motorFaz === 1) {
+      const running1 = up !== null && up === vp && wp === null && wHasN;
+      const distinctPhases1 = new Set([up, vp, wp].filter((p): p is Pot => p !== null)).size;
+      // ana sargı enerjili ama motor kalkmadı (yardımcı/nötr eksik) → kilitli uğultu
+      const faultPhases1 = !running1 && distinctPhases1 >= 2;
+      const faultNeutral1 = !running1 && up !== null && wHasN;
+      motorOut = {
+        running: running1,
+        dir: (running1 ? (dev.contactors.c2 && !dev.contactors.c1 ? -1 : 1) : 0) as MotorDir,
+        // W→Mp kalıcı kablosu wHasN'i hep doğru yapar; yoksa motor dururken bile "faz eksik" görünür
+        missingPhase: !running1 && (up !== null || vp !== null || wp !== null),
+        overCurrent: faultPhases1 || faultNeutral1,
+        throughE: false, // aşağıda gerçek throughE ile değiştirilir
+        stallTripDelayMs: faultPhases1 ? 2000 : 6000,
+        directFeed: running1 && !anyKontaktor1,
+      };
+    }
     const all = up !== null && vp !== null && wp !== null;
     const distinct = all ? new Set([up, vp, wp]).size === 3 : false;
     const seq = all ? `${up},${vp},${wp}` : '';
     const fwd = all && distinct && FORWARD_ORDERS.has(seq);
     const bwd = all && distinct && REVERSE_ORDERS.has(seq);
-    const running = fwd || bwd;
+    const running = motorOut ? motorOut.running : fwd || bwd;
     // Sargı akımı modeli (ters-zaman kaba sınıflandırma):
     //  • uçlarda ≥2 FARKLI faz ve motor dönmüyor (faz-faz hatası / kilitli rotor):
     //    akım ~5×In → termik ~2 sn'de atar.
@@ -294,7 +323,7 @@ export class RelayEngine {
       dev.contactors.c1 || dev.contactors.c2 || dev.contactors.c3 || dev.contactors.c4;
     const directFeed = running && !anyContactor;
     const motorThroughE = [u, v, w].some((tid) => (throughReach.get(tid)?.size ?? 0) > 0);
-    const motor = {
+    const motor: SimOutput['motor'] = motorOut ? { ...motorOut, throughE: motorThroughE } : {
       running,
       dir: (all && distinct ? (fwd ? 1 : -1) : 0) as MotorDir,
       missingPhase: (!all && (up !== null || vp !== null || wp !== null)) || (all && !distinct),

@@ -6,6 +6,7 @@ import { A, useStore, resolveTheme, applyTheme } from './store';
 import { sfx } from './audio/sfx';
 import { Header } from './ui/Header';
 import { Sidebar } from './ui/Sidebar';
+import { CircuitPanel } from './ui/CircuitPanel';
 import { StatusBar } from './ui/StatusBar';
 import { MobileActionBar } from './ui/MobileActionBar';
 import { CanvasOverlay } from './ui/CanvasOverlay';
@@ -16,6 +17,13 @@ export function App() {
   const st = useStore();
   // Tablet/telefonda çekmece kapalı başlar; masaüstünde açık (R1: tablet ilk yük perde)
   const [sidebarOpen, setSidebarOpen] = useState(() => {
+    try {
+      return window.matchMedia('(min-width: 821px)').matches;
+    } catch {
+      return true;
+    }
+  });
+  const [circuitOpen, setCircuitOpen] = useState(() => {
     try {
       return window.matchMedia('(min-width: 821px)').matches;
     } catch {
@@ -59,6 +67,10 @@ export function App() {
 
       if (e.key === 'Escape') {
         // Mobil çekmece açıksa önce o kapansın; seçim iptali ikinci Escape'te (R3 öneri)
+        if (circuitOpen && window.innerWidth <= 820) {
+          setCircuitOpen(false);
+          return;
+        }
         if (sidebarOpen && window.innerWidth <= 820) {
           setSidebarOpen(false);
           // Klavyeyle kapanışta odağı açan düğmeye iade et (R5 DeepSeek #8)
@@ -104,8 +116,8 @@ export function App() {
 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-    // sidebarOpen bağlaçta: Escape'in mobil çekmeceyi kapatması güncel durumu okur
-  }, [st.selCable, sidebarOpen]);
+    // sidebarOpen/circuitOpen bağlaçta: Escape'in mobil çekmeceyi kapatması güncel durumu okur
+  }, [st.selCable, sidebarOpen, circuitOpen]);
 
   // Ses Sentezi Olayları (kontaktör, röle, motor döngüsü, termik atma, kısa devre)
   const prevSim = useRef<SimOutput | null>(null);
@@ -135,10 +147,15 @@ export function App() {
       <Header
         sidebarOpen={sidebarOpen}
         onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
+        circuitOpen={circuitOpen}
+        onToggleCircuit={() => setCircuitOpen((prev) => !prev)}
       />
 
       {/* 2. Ana Çalışma Alanı: Pano + Denetçi Çubuğu */}
       <div className="appBody">
+        {/* Sol: Devre Çizimi paneli (kumanda ayrı R + güç R·S·T, hover vurgu) */}
+        <CircuitPanel open={circuitOpen} onClose={() => setCircuitOpen(false)} />
+
         <main className="boardZone" role="main" aria-label="Eğitim Panosu">
           {/* Pano SVG Katmanı (Birebir dokunulmaz!) */}
           <Board />
@@ -150,11 +167,11 @@ export function App() {
         <Sidebar open={sidebarOpen} />
 
         {/* Mobil Karartma Perdesi */}
-        {sidebarOpen && (
+        {(sidebarOpen || circuitOpen) && (
           <div
             className="sidebarBackdrop"
             aria-hidden="true"
-            onClick={() => setSidebarOpen(false)}
+            onClick={() => { setSidebarOpen(false); setCircuitOpen(false); }}
           />
         )}
       </div>

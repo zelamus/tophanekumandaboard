@@ -2220,3 +2220,131 @@ kbd {
 .boardSvg .paketSel:hover {
   filter: brightness(1.08);
 }
+
+/* ================================================================
+   Sol panel — Devre Çizimi (eklemeli; pano sınıflarına dokunmaz)
+   ================================================================ */
+
+.circuitPanel {
+  width: var(--sidebar-width);
+  min-width: var(--sidebar-width);
+  background: var(--apple-surface-solid);
+  border-right: 1px solid var(--apple-border);
+  display: flex;
+  flex-direction: column;
+  z-index: 20;
+  min-height: 0;
+}
+
+.circuitHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.circuitClose {
+  flex: none;
+}
+
+.circuitBody {
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.circuitSelectLabel {
+  display: block;
+  font-size: 11px;
+  color: var(--apple-label-secondary);
+  margin-bottom: 5px;
+}
+
+.circuitSelect {
+  width: 100%;
+  font: inherit;
+  font-size: 12.5px;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--apple-border);
+  background: var(--apple-surface-solid);
+  color: var(--apple-label-primary);
+}
+
+.circuitPresetTitle {
+  margin-top: 10px;
+}
+
+.circuitFrame {
+  margin-top: 10px;
+}
+
+.circuitSvg {
+  max-height: none;
+}
+
+.circuitNot {
+  margin-top: 8px;
+}
+
+.circuitRules li {
+  margin-bottom: 4px;
+}
+
+/* çizimdeki cihaz — panoda vurgu tetikler */
+.semDev {
+  cursor: pointer;
+  outline: none;
+}
+
+.semDev.on > rect:first-child {
+  fill: rgba(244, 209, 59, 0.35);
+  stroke: #c9a227;
+  stroke-width: 1.4;
+}
+
+.semDev:focus-visible > rect:first-child {
+  stroke: #c9a227;
+  stroke-width: 1.6;
+}
+
+/* pano: çizimden vurgulanan cihaza dokunan kablolar parlar, ötekiler kısılır */
+.cable.devDim {
+  opacity: 0.22;
+}
+
+.cable.devHit .cCore {
+  stroke-width: 6;
+}
+
+.devOutline {
+  fill: rgba(244, 209, 59, 0.07);
+  stroke: #f4d13b;
+  stroke-width: 2.2;
+  stroke-dasharray: 9 6;
+  rx: 10;
+}
+
+@media (max-width: 1120px) {
+  .circuitPanel {
+    width: 300px;
+    min-width: 300px;
+  }
+}
+
+@media (max-width: 820px) {
+  .circuitPanel {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(360px, 100vw);
+    max-width: 100vw;
+    min-width: 0;
+    z-index: 21;
+    box-shadow: var(--apple-shadow-lg);
+  }
+}

@@ -2,6 +2,10 @@
 
 export type Pot = 'L1' | 'L2' | 'L3' | 'N';
 
+/** Motor tipi: 3 = üç fazlı (R/S/T → U/V/W), 1 = bir fazlı yardımcı sargılı
+ *  (U ana sargı, V yardımcı sargı C+SA iç model, W ortak nötr dönüşü) */
+export type MotorFaz = 1 | 3;
+
 export const PHASES: readonly Pot[] = ['L1', 'L2', 'L3'];
 
 export interface Wire {

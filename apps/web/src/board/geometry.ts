@@ -258,7 +258,8 @@ export function socketPos(id: string): { x: number; y: number } {
    TTR (güç kablosu) modu — çekim sırasında yakalanan 3 fazlı güç uçları
 
    Güç yolu: RST (besleme) → e.m1/m2/m3 (termik ana kutuplar, her iki uç) →
-   kontaktör m1/m2 + x1 (her iki uç) → UVW (motor uçları).
+   kontaktör ALT ÜÇ NO x1/x2/x3 (her iki uç) → UVW (motor uçları).
+   (Kural: termik sarı üçlüsünün çıkışı kontaktörün alt üç NO'suna gider.)
    Bu listedeki uçlara kablo çekerken uç yakalama (snap) devrede olur;
    diğer uçlar normal tıklamayla bağlanır.
    ================================================================ */
@@ -271,7 +272,7 @@ export const POWER_SOCKETS: ReadonlySet<string> = (() => {
     s.add(`e.${m}.b`);
   }
   for (const k of CONTACTORS) {
-    for (const c of ['m1', 'm2', 'x1'] as const) {
+    for (const c of ['x1', 'x2', 'x3'] as const) {
       s.add(`${k.id}.${c}.a`);
       s.add(`${k.id}.${c}.b`);
     }

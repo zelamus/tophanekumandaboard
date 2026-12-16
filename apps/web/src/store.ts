@@ -1,7 +1,7 @@
 // Uygulama durumu — useSyncExternalStore tabanlı basit tekil mağaza.
 
 import { useSyncExternalStore } from 'react';
-import type { SimOutput } from './sim/model';
+import type { MotorFaz, SimOutput } from './sim/model';
 import { socketPos } from './board/geometry';
 
 export type Mode = 'kablo' | 'hareket' | 'sil';
@@ -73,6 +73,10 @@ export interface DocShape {
   paket?: boolean;
   /** acil stop basılı mı — eski kayıtlarda yoksa bırakılmış varsayılır */
   estop?: boolean;
+  /** motor tipi anahtarı — eski kayıtlarda yoksa 3 fazlı varsayılır */
+  motorFaz?: MotorFaz;
+  /** kurulu temrin kimliği (sol panel çizimi bunu izler) — eski kayıtlarda yok */
+  presetId?: string | null;
   /** ayarlar (isteğe bağlı) — yükleme bunları kabul eder, eski kayıtlar bozulmaz */
   ayar?: Partial<SettingsShape>;
 }
@@ -90,6 +94,12 @@ export interface AppState {
   estop: boolean;
   termikArmed: boolean;
   zr: ZrConf;
+  /** motor tipi anahtarı: 3 = R/S/T üç faz, 1 = bir fazlı yardımcı sargılı */
+  motorFaz: MotorFaz;
+  /** kurulu temrin kimliği (null = elle kurulmuş pano) */
+  presetId: string | null;
+  /** sol çizimden vurgulanan pano cihazı öneki (geçici, kayıtlara yazılmaz) */
+  highlightDevice: string | null;
   selTerminal: string | null;
   selCable: string | null;
   /** hareket modunda elde taşınan kablo ucu (null = elde değil) */
@@ -185,6 +195,9 @@ const MAX_UNDO = 40;
 
 interface BoardSnap {
   cables: Cable[];
+  /** motor tipi + kurulu temrin de kurulumla değişir — geri alma şemayla uyumlu dönmeli (ZR yine hariç) */
+  motorFaz: MotorFaz;
+  presetId: string | null;
 }
 
 let undoStack: BoardSnap[] = [];
@@ -192,13 +205,15 @@ let redoStack: BoardSnap[] = [];
 
 /** Anlık kablo dilimini geri/yinele yığını için tek anlık görüntü olarak yakalar */
 function captureSnap(): BoardSnap {
-  return { cables: state.cables.slice() };
+  return { cables: state.cables.slice(), motorFaz: state.motorFaz, presetId: state.presetId };
 }
 
 /** Snapshot'ı durum yamasına çevirir (sim motoru topoloji değişince yeniden başlar) */
 function snapPatch(snap: BoardSnap): Partial<AppState> {
   return {
     cables: snap.cables,
+    motorFaz: snap.motorFaz,
+    presetId: snap.presetId,
     pressed: { b1: false, b2: false, b3: false, b4: false },
     selTerminal: null,
     selCable: null,
@@ -333,6 +348,9 @@ let state: AppState = {
   estop: false,
   termikArmed: true,
   zr: { delayMs: 3000, mode: 'düz' },
+  motorFaz: 3,
+  presetId: null,
+  highlightDevice: null,
   selTerminal: null,
   selCable: null,
   carry: null,
@@ -564,6 +582,18 @@ export const A = {
     patch({ zr: { ...state.zr, ...zr } });
   },
 
+  /** Motor tipi anahtarı (sol panel) — sim her karede st.motorFaz okur */
+  setMotorFaz(motorFaz: MotorFaz): void {
+    if (state.motorFaz === motorFaz) return;
+    patch({ motorFaz });
+  },
+
+  /** Sol çizimdeki cihaz üzerine gelince pano cihazı + giriş/çıkış kablolarını vurgula */
+  setHighlightDevice(dev: string | null): void {
+    if (state.highlightDevice === dev) return;
+    patch({ highlightDevice: dev });
+  },
+
   setSim(sim: SimOutput): void { patch({ sim }); },
 
   /** Kayıt yüklemesi — mevcut pano dilimi geri alınabilir yığına yazılır; gerçekten yüklediyse true */
@@ -624,6 +654,9 @@ export const A = {
         mode: doc.zr?.mode === 'ters' ? 'ters' : 'düz',
       },
       termikArmed: doc.termikArmed ?? true,
+      motorFaz: doc.motorFaz === 1 ? 1 : 3,
+      presetId: typeof doc.presetId === 'string' ? doc.presetId : null,
+      highlightDevice: null,
       settings: safeSettings,
       selTerminal: null,
       selCable: null,
@@ -644,6 +677,8 @@ export const A = {
       estop: state.estop,
       zr: state.zr,
       termikArmed: state.termikArmed,
+      motorFaz: state.motorFaz,
+      presetId: state.presetId,
       ayar: state.settings,
     };
   },
