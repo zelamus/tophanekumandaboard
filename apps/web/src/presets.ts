@@ -38,6 +38,8 @@
 //    içinde modellenir), W = ortak nötr dönüşü → Mp. Sarı tek faz R, iki
 //    alt NO kutba bölünür. Yön, yardımcı sargı akımının yönüyle değişir
 //    (TEMRİN 20: K1 = ileri Z1, K2 = geri Z2).
+// 5) BUTON RENKLERİ:
+//    Buton renkleri: yeşil = başlat (NO), kırmızı = durdur/sınır (NC). Pano: b1 kırmızı, b2 yeşil, b3 kırmızı, b4 yeşil.
 //
 // Renk alışkanlığı: L1/R kırmızı, L2/S sarı, L3/T mavi, N/Mp siyah.
 
@@ -276,14 +278,14 @@ export const PRESETS: Preset[] = [
     id: 't7',
     name: 'TEMRİN 7 — Kesik ve Sürekli Çalıştırma',
     gorsel: 'Görsel 1.46 (s.51)',
-    kisa: 'b3 (S1 jog) basılıyken kesik çalışma; b2 (S2 start) ile mühürlemeli sürekli çalışma; b1 (S0) durdurur.',
+    kisa: 'b4 yeşil (S1 jog) basılıyken kesik çalışma; b2 (S2 start) ile mühürlemeli sürekli çalışma; b1 (S0) durdurur.',
     aciklama: [
       'Kumanda (ayrı R): Rc → e.tc.a → b1.c1 (S0 NC giriş) → b1.c2 (NC çıkış, ortak hat); S2 start NO: ortak → b2.nc | b2.no → c1.a1.',
       'Mühürleme d1 rölesi üzerinden geçer: ortak → d1.com | d1.no → c1.m1.a | c1.m1.b → c1.a1.',
-      'Jog NO kolu bobine doğrudan gider: ortak → b3.nc (jog NO giriş) | b3.no → c1.a1. d1 bobini jog NC bloğu üzerinden beslenir: ortak → b3.c1 | b3.c2 → d1.a1 | d1.a2 → Mp (jog basılıyken NC açılır, d1 düşer, mühür yolu kesilir, motor mühürleyemez).',
+      'Jog NO kolu bobine doğrudan gider: ortak → b4.nc (yeşil jog NO giriş) | b4.no → c1.a1. d1 bobini jog NC bloğu üzerinden beslenir: ortak → b4.c1 | b4.c2 → d1.a1 | d1.a2 → Mp (jog basılıyken NC açılır, d1 düşer, mühür yolu kesilir, motor mühürleyemez).',
       'c1.a2 → Mp. S0 (b1) her iki kolu da keser.',
       'Güç girişi: sup.R → e.m1.a | sup.S → e.m2.a | sup.T → e.m3.a. Güç: e.m1.b → c1.x1.a → U | e.m2.b → c1.x2.a → V | e.m3.b → c1.x3.a → W.',
-      'b3’e (jog) basılı tut → motor döner, bırak → durur. b2’ye (start) bas-bırak → m1 mühürler, sürekli döner.',
+      'b4’e (yeşil jog) basılı tut → motor döner, bırak → durur. b2’ye (start) bas-bırak → m1 mühürler, sürekli döner.',
     ],
     wires: [
       { a: 'sup.Rc', b: 'e.tc.a', color: K },
@@ -291,16 +293,16 @@ export const PRESETS: Preset[] = [
       // start b2 NO blok: ortak (b1.c2) → b2.nc giriş, b2.no → c1.a1
       { a: 'b1.c2', b: 'b2.nc', color: K },
       { a: 'b2.no', b: 'c1.a1', color: K },
-      // jog b3 NC blok → d1 ayna bobini (jog basılıyken NC açılır, d1 düşer)
-      { a: 'b1.c2', b: 'b3.c1', color: K },
-      { a: 'b3.c2', b: 'd1.a1', color: K },
+      // jog b4 NC blok → d1 ayna bobini (jog basılıyken NC açılır, d1 düşer)
+      { a: 'b1.c2', b: 'b4.c1', color: K },
+      { a: 'b4.c2', b: 'd1.a1', color: K },
       // mühürleme: ortak → d1.com, d1.no → c1.m1.a, c1.m1.b → c1.a1
       { a: 'b1.c2', b: 'd1.com', color: K },
       { a: 'd1.no', b: 'c1.m1.a', color: K },
       { a: 'c1.m1.b', b: 'c1.a1', color: K },
-      // jog b3 NO blok: ortak → b3.nc giriş, b3.no → c1.a1
-      { a: 'b1.c2', b: 'b3.nc', color: K },
-      { a: 'b3.no', b: 'c1.a1', color: K },
+      // jog b4 NO blok: ortak → b4.nc giriş, b4.no → c1.a1
+      { a: 'b1.c2', b: 'b4.nc', color: K },
+      { a: 'b4.no', b: 'c1.a1', color: K },
       { a: 'd1.a2', b: 'sup.Mp', color: N },
       { a: 'c1.a2', b: 'sup.Mp', color: N },
       ...isikYollari('c1'),
@@ -324,14 +326,14 @@ export const PRESETS: Preset[] = [
         {
           baslik: 'Kesik kol (jog — mühürü bozar)',
           cihazlar: [
-            { dev: 'b3', etiket: 'S1 jog (b3) NO', tip: 'jogNO' },
+            { dev: 'b4', etiket: 'S1 jog (b4) NO yeşil', tip: 'jogNO' },
             { dev: 'c1', etiket: 'K1', tip: 'bobin' },
           ],
         },
         {
           baslik: 'Mühürleme (d1 NO üzerinden; d1 jog NC ile beslenir)',
           cihazlar: [
-            { dev: 'b3', etiket: 'S1 jog (b3) NC', tip: 'jog' },
+            { dev: 'b4', etiket: 'S1 jog (b4) NC', tip: 'jog' },
             { dev: 'd1', etiket: 'd1 bobin', tip: 'bobin' },
             { dev: 'd1', etiket: 'd1 NO', tip: 'roleNO' },
             { dev: 'c1', etiket: 'K1 NO m1', tip: 'kontakNO' },
@@ -341,32 +343,32 @@ export const PRESETS: Preset[] = [
       ],
       guc: TEK_GUC_SEM,
       motorEtiket: 'M 3~',
-      not: 'Jog (b3) basılıyken d1 düşer ve mühür yolu kesilir; NO kolu bobini doğrudan çeker. Bırakılınca motor durur.',
+      not: 'Jog (b4 yeşil) basılıyken d1 düşer ve mühür yolu kesilir; NO kolu bobini doğrudan çeker. Bırakılınca motor durur.',
     },
   },
   {
     id: 't8',
     name: 'TEMRİN 8 — İki Merkezden Kumanda',
     gorsel: 'Görsel 1.48 (s.53)',
-    kisa: 'İki merkez: b1+b2 durdur (S1/S2 seri NC), b3+b4 başlat (S3/S4 paralel NO), m1 mühürler.',
+    kisa: 'İki merkez: b1+b3 kırmızı durdur (S1/S2 seri NC), b2+b4 yeşil başlat (S3/S4 paralel NO), m1 mühürler.',
     aciklama: [
-      'Durdur butonları SERİ (NC bloklar): Rc → e.tc.a → b1.c1 (S1 NC giriş) → b1.c2 → b2.c1 (S2 NC giriş) → b2.c2 (ortak hat).',
-      'Başlat butonları PARALEL (NO bloklar): ortak → b3.nc | b3.no → c1.a1 ve ortak → b4.nc | b4.no → c1.a1.',
-      'Mühürleme ortak hattan (b2.c2): b2.c2 → c1.m1.a | c1.m1.b → c1.a1 (S3/S4 koluna paralel). c1.a2 → Mp.',
-      'Herhangi bir durdur (b1 ya da b2) motoru durdurur; herhangi bir başlat (b3 ya da b4) çalıştırır.',
+      'Durdur butonları SERİ (kırmızı NC bloklar): Rc → e.tc.a → b1.c1 (S1 kırmızı NC giriş) → b1.c2 → b3.c1 (S2 kırmızı NC giriş) → b3.c2 (ortak hat).',
+      'Başlat butonları PARALEL (yeşil NO bloklar): ortak → b2.nc (S3 yeşil) | b2.no → c1.a1 ve ortak → b4.nc (S4 yeşil) | b4.no → c1.a1.',
+      'Mühürleme ortak hattan (b3.c2): b3.c2 → c1.m1.a | c1.m1.b → c1.a1 (S3/S4 koluna paralel). c1.a2 → Mp.',
+      'Herhangi bir durdur (b1 ya da b3) motoru durdurur; herhangi bir başlat (b2 ya da b4) çalıştırır.',
       'Güç girişi: sup.R → e.m1.a | sup.S → e.m2.a | sup.T → e.m3.a. Güç: e.m1.b → c1.x1.a → U | e.m2.b → c1.x2.a → V | e.m3.b → c1.x3.a → W.',
     ],
     wires: [
       { a: 'sup.Rc', b: 'e.tc.a', color: K },
       { a: 'e.tc.b', b: 'b1.c1', color: K },
-      // durdur SERİ NC bloklar: b1.c1→b1.c2→b2.c1→b2.c2 (ortak)
-      { a: 'b1.c2', b: 'b2.c1', color: K },
-      { a: 'b2.c2', b: 'b3.nc', color: K },
-      { a: 'b2.c2', b: 'b4.nc', color: K },
-      { a: 'b3.no', b: 'c1.a1', color: K },
+      // durdur SERİ NC bloklar: b1.c1→b1.c2→b3.c1→b3.c2 (ortak)
+      { a: 'b1.c2', b: 'b3.c1', color: K },
+      { a: 'b3.c2', b: 'b2.nc', color: K },
+      { a: 'b3.c2', b: 'b4.nc', color: K },
+      { a: 'b2.no', b: 'c1.a1', color: K },
       { a: 'b4.no', b: 'c1.a1', color: K },
-      // mühürleme ortak hattan (b2.c2)
-      { a: 'b2.c2', b: 'c1.m1.a', color: K },
+      // mühürleme ortak hattan (b3.c2)
+      { a: 'b3.c2', b: 'c1.m1.a', color: K },
       { a: 'c1.m1.b', b: 'c1.a1', color: K },
       { a: 'c1.a2', b: 'sup.Mp', color: N },
       ...isikYollari('c1'),
@@ -382,16 +384,16 @@ export const PRESETS: Preset[] = [
           cihazlar: [
             { dev: 'sup', etiket: 'F1 (Rc)', tip: 'sigorta' },
             { dev: 'e', etiket: 'OL e.tc', tip: 'termikNC' },
-            { dev: 'b1', etiket: 'S1 (b1) NC', tip: 'butonNC' },
-            { dev: 'b2', etiket: 'S2 (b2) NC', tip: 'butonNC' },
-            { dev: 'b3', etiket: 'S3 (b3) NO', tip: 'butonNO' },
+            { dev: 'b1', etiket: 'S1 (b1) NC kırmızı durdur', tip: 'butonNC' },
+            { dev: 'b3', etiket: 'S2 (b3) NC kırmızı durdur', tip: 'butonNC' },
+            { dev: 'b2', etiket: 'S3 (b2) NO yeşil başlat', tip: 'butonNO' },
             { dev: 'c1', etiket: 'K1', tip: 'bobin' },
           ],
         },
         {
-          baslik: '2. merkez başlat (S4, paralel)',
+          baslik: '2. merkez başlat (S4 yeşil, paralel)',
           cihazlar: [
-            { dev: 'b4', etiket: 'S4 (b4) NO', tip: 'butonNO' },
+            { dev: 'b4', etiket: 'S4 (b4) NO yeşil başlat', tip: 'butonNO' },
             { dev: 'c1', etiket: 'K1', tip: 'bobin' },
           ],
         },
@@ -409,11 +411,11 @@ export const PRESETS: Preset[] = [
     id: 't10',
     name: 'TEMRİN 10 — Devir Yönü (Elektriksel Kilit)',
     gorsel: 'Görsel 1.52 (s.57)',
-    kisa: 'b2 ileri K1, b3 geri K2 çalıştırır; karşılıklı NC kontaklar iki kontaktörü kilitler. b1 durdurur.',
+    kisa: 'b2 ileri K1, b4 yeşil geri K2 çalıştırır; karşılıklı NC kontaklar iki kontaktörü kilitler. b1 durdurur.',
     aciklama: [
       'Kumanda (ayrı R): Rc → e.tc.a → b1.c1 (S0 NC giriş) → b1.c2 (NC çıkış, ortak hat).',
       'İleri kol: ortak → b2.nc (S1 NO giriş) → b2.no → c2.k1.a (K2 NC kilit) → c1.a1; mühür c1.m1 ortak→c2.k1.a koluna.',
-      'Geri kol: ortak → b3.nc (S2 NO giriş) → b3.no → c1.k1.a (K1 NC kilit) → c2.a1; mühür c2.m1 ortak→c1.k1.a koluna.',
+      'Geri kol: ortak → b4.nc (yeşil S2 NO giriş) → b4.no → c1.k1.a (K1 NC kilit) → c2.a1; mühür c2.m1 ortak→c1.k1.a koluna.',
       'c1.a2 ve c2.a2 → Mp. Lambalar: H1 kırmızı (K1 NC k2 + K2 NC k2 seri), H2 yeşil (K1 NO m2), H3 sarı (K2 NO m2).',
       'Güç girişi: sup.R → e.m1.a | sup.S → e.m2.a | sup.T → e.m3.a. Güç ileri (K1): e.m1.b→c1.x1.a→U | e.m2.b→c1.x2.a→V | e.m3.b→c1.x3.a→W.',
       'Güç geri (K2, R↔T yer değiştirir): e.m1.b→c2.x1.a→W | e.m2.b→c2.x2.a→V | e.m3.b→c2.x3.a→U.',
@@ -428,8 +430,8 @@ export const PRESETS: Preset[] = [
       { a: 'b1.c2', b: 'c1.m1.a', color: K },
       { a: 'c1.m1.b', b: 'c2.k1.a', color: K },
       { a: 'c2.k1.b', b: 'c1.a1', color: K },
-      { a: 'b1.c2', b: 'b3.nc', color: K },
-      { a: 'b3.no', b: 'c1.k1.a', color: K },
+      { a: 'b1.c2', b: 'b4.nc', color: K },
+      { a: 'b4.no', b: 'c1.k1.a', color: K },
       { a: 'b1.c2', b: 'c2.m1.a', color: K },
       { a: 'c2.m1.b', b: 'c1.k1.a', color: K },
       { a: 'c1.k1.b', b: 'c2.a1', color: K },
@@ -473,7 +475,7 @@ export const PRESETS: Preset[] = [
         },
         {
           cihazlar: [
-            { dev: 'b3', etiket: 'Geri (b3) NO', tip: 'butonNO' },
+            { dev: 'b4', etiket: 'Geri (b4) NO yeşil', tip: 'butonNO' },
             { dev: 'c1', etiket: 'K1 NC kilit', tip: 'kontakNC' },
             { dev: 'c2', etiket: 'K2', tip: 'bobin' },
           ],
@@ -522,32 +524,32 @@ export const PRESETS: Preset[] = [
     kisa: 'İleri/geri jogları NC bloklarıyla birbirinin yolunu keser; diğer joga basınca yön anında değişir.',
     aciklama: [
       'Kumanda (ayrı R): Rc → e.tc.a → b1.c1 (S0 NC giriş) → b1.c2 (NC çıkış, ortak hat).',
-      'İleri kol: ortak → b2.nc (ileri jog NO giriş) → b2.no (düğüm A) → b3.c1 (geri jog NC blok giriş) → b3.c2 → c1.a1.',
-      'Geri kol: ortak → b3.nc (geri jog NO giriş) → b3.no (düğüm B) → b2.c1 (ileri jog NC blok giriş) → b2.c2 → c2.a1.',
-      'İleri mührü: ortak → c1.m1.a | c1.m1.b → düğüm A (b2.no). Geri mührü: ortak → c2.m1.a | c2.m1.b → düğüm B (b3.no).',
+      'İleri kol: ortak → b2.nc (ileri jog NO giriş) → b2.no (düğüm A) → b4.c1 (geri jog NC blok giriş) → b4.c2 → c1.a1.',
+      'Geri kol: ortak → b4.nc (geri jog NO giriş) → b4.no (düğüm B) → b2.c1 (ileri jog NC blok giriş) → b2.c2 → c2.a1.',
+      'İleri mührü: ortak → c1.m1.a | c1.m1.b → düğüm A (b2.no). Geri mührü: ortak → c2.m1.a | c2.m1.b → düğüm B (b4.no).',
       'Karşı joga basınca onun NC bloğu açılır, karşı kol (ve mührü) kesilir; yön anında değişir.',
       'c1.a2 ve c2.a2 → Mp. Lambalar TEMRİN 10 gibi: H1 kırmızı, H2 yeşil (ileri), H3 sarı (geri).',
       'Güç girişi: sup.R → e.m1.a | sup.S → e.m2.a | sup.T → e.m3.a. Güç TEMRİN 10 ile aynı: K1 düz (x1→U,x2→V,x3→W), K2 ters (x1→W,x2→V,x3→U).',
-      'İleri çalışırken b3’e (geri jog) bas: b3 NC bloğu ileri kolu keser, K1 düşer, K2 çeker — yön anında değişir. Tersi de aynıdır.',
+      'İleri çalışırken b4’e (yeşil geri jog) bas: b4 NC bloğu ileri kolu keser, K1 düşer, K2 çeker — yön anında değişir. Tersi de aynıdır.',
     ],
     wires: [
       { a: 'sup.Rc', b: 'e.tc.a', color: K },
       { a: 'e.tc.b', b: 'b1.c1', color: K },
       // ortak hat = b1.c2 (S0 NC çıkış)
-      // ileri kol: ortak → b2.nc (NO giriş), b2.no = düğüm A → b3.c1 (geri jog NC giriş), b3.c2 → c1.a1
+      // ileri kol: ortak → b2.nc (NO giriş), b2.no = düğüm A → b4.c1 (geri jog NC giriş), b4.c2 → c1.a1
       { a: 'b1.c2', b: 'b2.nc', color: K },
-      { a: 'b2.no', b: 'b3.c1', color: K },
-      { a: 'b3.c2', b: 'c1.a1', color: K },
+      { a: 'b2.no', b: 'b4.c1', color: K },
+      { a: 'b4.c2', b: 'c1.a1', color: K },
       // ileri mührü: ortak → c1.m1.a, c1.m1.b → düğüm A (b2.no soketi)
       { a: 'b1.c2', b: 'c1.m1.a', color: K },
       { a: 'c1.m1.b', b: 'b2.no', color: K },
-      // geri kol: ortak → b3.nc (NO giriş), b3.no = düğüm B → b2.c1 (ileri jog NC giriş), b2.c2 → c2.a1
-      { a: 'b1.c2', b: 'b3.nc', color: K },
-      { a: 'b3.no', b: 'b2.c1', color: K },
+      // geri kol: ortak → b4.nc (NO giriş), b4.no = düğüm B → b2.c1 (ileri jog NC giriş), b2.c2 → c2.a1
+      { a: 'b1.c2', b: 'b4.nc', color: K },
+      { a: 'b4.no', b: 'b2.c1', color: K },
       { a: 'b2.c2', b: 'c2.a1', color: K },
-      // geri mührü: ortak → c2.m1.a, c2.m1.b → düğüm B (b3.no soketi)
+      // geri mührü: ortak → c2.m1.a, c2.m1.b → düğüm B (b4.no soketi)
       { a: 'b1.c2', b: 'c2.m1.a', color: K },
-      { a: 'c2.m1.b', b: 'b3.no', color: K },
+      { a: 'c2.m1.b', b: 'b4.no', color: K },
       { a: 'c1.a2', b: 'sup.Mp', color: N },
       { a: 'c2.a2', b: 'sup.Mp', color: N },
       { a: 'e.tc.b', b: 'c1.k2.a', color: K },
@@ -577,14 +579,14 @@ export const PRESETS: Preset[] = [
             { dev: 'sup', etiket: 'F1 (Rc)', tip: 'sigorta' },
             { dev: 'e', etiket: 'OL e.tc', tip: 'termikNC' },
             { dev: 'b1', etiket: 'S0 (b1) NC', tip: 'butonNC' },
-            { dev: 'b2', etiket: 'İleri jog (b2) NO', tip: 'jogNO' },
-            { dev: 'b3', etiket: 'Geri jog (b3) NC', tip: 'jog' },
+            { dev: 'b2', etiket: 'İleri jog (b2) NO yeşil', tip: 'jogNO' },
+            { dev: 'b4', etiket: 'Geri jog (b4) NC', tip: 'jog' },
             { dev: 'c1', etiket: 'K1', tip: 'bobin' },
           ],
         },
         {
           cihazlar: [
-            { dev: 'b3', etiket: 'Geri jog (b3) NO', tip: 'jogNO' },
+            { dev: 'b4', etiket: 'Geri jog (b4) NO yeşil', tip: 'jogNO' },
             { dev: 'b2', etiket: 'İleri jog (b2) NC', tip: 'jog' },
             { dev: 'c2', etiket: 'K2', tip: 'bobin' },
           ],
@@ -669,14 +671,14 @@ export const PRESETS: Preset[] = [
     id: 't15',
     name: 'TEMRİN 15 — Sınır Anahtarı ile Yön Değiştirme',
     gorsel: 'Görsel 1.61 (s.67)',
-    kisa: 'b2 ileri / b3 geri başlatır; sınır butonu b4 (ve d1 röle) uç konuma gelince motoru durdurur.',
+    kisa: 'b2 ileri / b4 yeşil geri başlatır; sınır butonu b3 kırmızı (ve d1 röle) uç konuma gelince motoru durdurur.',
     aciklama: [
       'Elektriksel kilit TEMRİN 10 ile aynıdır; ayrıca her bobin yoluna sınır anahtarı NC’si girer.',
-      'İleri kol: ortak (b1.c2) → b2.nc (NO giriş) → b2.no → c2.k1.a (K2 NC) → b4.c1 (LS1 NC giriş) → b4.c2 → c1.a1. Mühür c1.m1, b4.c1 düğümüne bağlanır.',
-      'Geri kol: ortak → b3.nc (NO giriş) → b3.no → c1.k1.a (K1 NC) → d1.com | d1.nc → c2.a1. Mühür c2.m1, d1.com düğümüne bağlanır.',
-      'Sınır temsili: b4 = LS1 (ileri uç). b4’e basınca d1 çeker, d1 NC açılır = LS2 (geri uç). Panoda 4 buton vardır; iki sınır tek buton + d1 ile temsil edilir.',
-      'Sınır bobin beslemesi: ortak → b4.nc (LS1 NO giriş) | b4.no → d1.a1 | d1.a2 → Mp. c1.a2/c2.a2 → Mp.',
-      'Güç girişi: sup.R → e.m1.a | sup.S → e.m2.a | sup.T → e.m3.a. Güç TEMRİN 10 ile aynı (K1 düz, K2’de R↔T değişir). b4’e bas → o yönde durur; b1 (S0) her an durdurur.',
+      'İleri kol: ortak (b1.c2) → b2.nc (NO giriş) → b2.no → c2.k1.a (K2 NC) → b3.c1 (LS1 kırmızı NC giriş) → b3.c2 → c1.a1. Mühür c1.m1, b3.c1 düğümüne bağlanır.',
+      'Geri kol: ortak → b4.nc (yeşil NO giriş) → b4.no → c1.k1.a (K1 NC) → d1.com | d1.nc → c2.a1. Mühür c2.m1, d1.com düğümüne bağlanır.',
+      'Sınır temsili: b3 = LS1 (kırmızı, ileri uç). b3’e basınca d1 çeker, d1 NC açılır = LS2 (geri uç). Panoda 4 buton vardır; iki sınır tek buton + d1 ile temsil edilir.',
+      'Sınır bobin beslemesi: ortak → b3.nc (LS1 NO giriş) | b3.no → d1.a1 | d1.a2 → Mp. c1.a2/c2.a2 → Mp.',
+      'Güç girişi: sup.R → e.m1.a | sup.S → e.m2.a | sup.T → e.m3.a. Güç TEMRİN 10 ile aynı (K1 düz, K2’de R↔T değişir). b3’e bas → o yönde durur; b1 (S0) her an durdurur.',
     ],
     wires: [
       { a: 'sup.Rc', b: 'e.tc.a', color: K },
@@ -684,19 +686,19 @@ export const PRESETS: Preset[] = [
       // ortak hat = b1.c2 (S0 NC çıkış)
       { a: 'b1.c2', b: 'b2.nc', color: K },
       { a: 'b2.no', b: 'c2.k1.a', color: K },
-      { a: 'c2.k1.b', b: 'b4.c1', color: K },
-      { a: 'b4.c2', b: 'c1.a1', color: K },
+      { a: 'c2.k1.b', b: 'b3.c1', color: K },
+      { a: 'b3.c2', b: 'c1.a1', color: K },
       { a: 'b1.c2', b: 'c1.m1.a', color: K },
-      { a: 'c1.m1.b', b: 'b4.c1', color: K },
-      { a: 'b1.c2', b: 'b3.nc', color: K },
-      { a: 'b3.no', b: 'c1.k1.a', color: K },
+      { a: 'c1.m1.b', b: 'b3.c1', color: K },
+      { a: 'b1.c2', b: 'b4.nc', color: K },
+      { a: 'b4.no', b: 'c1.k1.a', color: K },
       { a: 'c1.k1.b', b: 'd1.com', color: K },
       { a: 'd1.nc', b: 'c2.a1', color: K },
       { a: 'b1.c2', b: 'c2.m1.a', color: K },
       { a: 'c2.m1.b', b: 'd1.com', color: K },
-      // LS aynası: ortak → b4.nc (LS1 NO giriş) → b4.no → d1.a1
-      { a: 'b1.c2', b: 'b4.nc', color: K },
-      { a: 'b4.no', b: 'd1.a1', color: K },
+      // LS aynası: ortak → b3.nc (LS1 NO giriş) → b3.no → d1.a1
+      { a: 'b1.c2', b: 'b3.nc', color: K },
+      { a: 'b3.no', b: 'd1.a1', color: K },
       { a: 'd1.a2', b: 'sup.Mp', color: N },
       { a: 'c1.a2', b: 'sup.Mp', color: N },
       { a: 'c2.a2', b: 'sup.Mp', color: N },
@@ -727,22 +729,22 @@ export const PRESETS: Preset[] = [
             { dev: 'sup', etiket: 'F1 (Rc)', tip: 'sigorta' },
             { dev: 'e', etiket: 'OL e.tc', tip: 'termikNC' },
             { dev: 'b1', etiket: 'S0 (b1) NC', tip: 'butonNC' },
-            { dev: 'b2', etiket: 'İleri (b2) NO', tip: 'butonNO' },
-            { dev: 'b4', etiket: 'LS1 (b4) NC', tip: 'jog' },
+            { dev: 'b2', etiket: 'İleri (b2) NO yeşil', tip: 'butonNO' },
+            { dev: 'b3', etiket: 'LS1 (b3) NC kırmızı', tip: 'jog' },
             { dev: 'c1', etiket: 'K1', tip: 'bobin' },
           ],
         },
         {
           cihazlar: [
-            { dev: 'b3', etiket: 'Geri (b3) NO', tip: 'butonNO' },
+            { dev: 'b4', etiket: 'Geri (b4) NO yeşil', tip: 'butonNO' },
             { dev: 'd1', etiket: 'LS2 (d1) NC', tip: 'roleNC' },
             { dev: 'c2', etiket: 'K2', tip: 'bobin' },
           ],
         },
         {
-          baslik: 'Sınır tetikleme: b4 → d1 bobin (LS2) · mühürler · lambalar',
+          baslik: 'Sınır tetikleme: b3 → d1 bobin (LS2) · mühürler · lambalar',
           cihazlar: [
-            { dev: 'b4', etiket: 'LS (b4) NO', tip: 'jogNO' },
+            { dev: 'b3', etiket: 'LS (b3) NO', tip: 'jogNO' },
             { dev: 'd1', etiket: 'd1 bobin', tip: 'bobin' },
             { dev: 'c1', etiket: 'K1 NO m1', tip: 'kontakNO' },
             { dev: 'c2', etiket: 'K2 NO m1', tip: 'kontakNO' },
@@ -756,7 +758,7 @@ export const PRESETS: Preset[] = [
         { faz: 'T', fazRenk: M, zincir: [{ dev: 'e', etiket: 'e.m3' }, { dev: 'c1', etiket: 'K1 x3' }, { dev: 'c2', etiket: 'K2 x3' }], cikti: 'W / U' },
       ],
       motorEtiket: 'M 3~',
-      not: 'Kapı ileri uçta LS1’e (b4 NC) basar, K1 düşer. Geri uç LS2, b4 + d1 röle ile temsil edilir (pano sınırı).',
+      not: 'Kapı ileri uçta LS1’e (b3 kırmızı NC) basar, K1 düşer. Geri uç LS2, b3 + d1 röle ile temsil edilir (pano sınırı).',
     },
   },
   {
@@ -921,7 +923,7 @@ export const PRESETS: Preset[] = [
     kisa: 'Ana sargı sabit; yardımcı sargı akım yönü K1/K2 ile değişir: K1 ileri, K2 geri. Elektriksel kilitli.',
     aciklama: [
       'Kurulum motor anahtarını 1 FAZLI yapar. U ana sargı, V yardımcı sargı, W ortak N’dir (TEMRİN 19).',
-      'Kumanda elektriksel kilitlidir (TEMRİN 10 ile aynı): b2 ileri→K1, b3 geri→K2, b1 durdurur; mühürler m1.',
+      'Kumanda elektriksel kilitlidir (TEMRİN 10 ile aynı): b2 ileri→K1, b4 yeşil geri→K2, b1 durdurur; mühürler m1.',
       'Güç girişi: sup.R → e.m1.a (yalnız R; 1 fazda S/T bağlanmaz). Ana sargı iki kontaktörden de beslenir: e.m1.b → c1.x1.a → U ve e.m1.b → c2.x1.a → U.',
       'Yardımcı ileri: e.m1.b → c1.x2.a → V (Z1 yönü). Yardımcı geri: e.m1.b → c2.x2.a → V (Z2 yönü, akım ters).',
       'Ortak nötr: sup.W → sup.Mp. Lambalar: H1 kırmızı, H2 yeşil (ileri), H3 sarı (geri).',
@@ -936,8 +938,8 @@ export const PRESETS: Preset[] = [
       { a: 'b1.c2', b: 'c1.m1.a', color: K },
       { a: 'c1.m1.b', b: 'c2.k1.a', color: K },
       { a: 'c2.k1.b', b: 'c1.a1', color: K },
-      { a: 'b1.c2', b: 'b3.nc', color: K },
-      { a: 'b3.no', b: 'c1.k1.a', color: K },
+      { a: 'b1.c2', b: 'b4.nc', color: K },
+      { a: 'b4.no', b: 'c1.k1.a', color: K },
       { a: 'b1.c2', b: 'c2.m1.a', color: K },
       { a: 'c2.m1.b', b: 'c1.k1.a', color: K },
       { a: 'c1.k1.b', b: 'c2.a1', color: K },
@@ -979,7 +981,7 @@ export const PRESETS: Preset[] = [
         },
         {
           cihazlar: [
-            { dev: 'b3', etiket: 'Geri (b3) NO', tip: 'butonNO' },
+            { dev: 'b4', etiket: 'Geri (b4) NO yeşil', tip: 'butonNO' },
             { dev: 'c1', etiket: 'K1 NC kilit', tip: 'kontakNC' },
             { dev: 'c2', etiket: 'K2', tip: 'bobin' },
           ],

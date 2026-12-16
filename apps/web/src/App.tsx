@@ -23,13 +23,20 @@ export function App() {
       return true;
     }
   });
-  const [circuitOpen, setCircuitOpen] = useState(() => {
+  // Devre çizimi masaüstünde kalıcı kenetlidir; circuitDismissed yalnız ≤640
+  // kaplama modunda paneli gizler (masaüstünde etkisizdir; CSS sürer).
+  // Küçük ekranda ilk yük pano görünür başlar; panel "Çizim" kenar sekmesiyle açılır.
+  const [circuitDismissed, setCircuitDismissed] = useState(() => {
     try {
-      return window.matchMedia('(min-width: 821px)').matches;
+      return window.matchMedia('(max-width: 640px)').matches;
     } catch {
-      return true;
+      return false;
     }
   });
+  const dismissCircuit = () => {
+    setCircuitDismissed(true);
+    A.setHighlightDevice(null);
+  };
 
   // Mobil çekmece odak yönetimi (R5 DeepSeek #8): açılışta etkin sekme odağı alır
   useEffect(() => {
@@ -66,9 +73,9 @@ export function App() {
       const isInput = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
 
       if (e.key === 'Escape') {
-        // Mobil çekmece açıksa önce o kapansın; seçim iptali ikinci Escape'te (R3 öneri)
-        if (circuitOpen && window.innerWidth <= 1024) {
-          setCircuitOpen(false);
+        // ≤640 kaplama çizim açıksa önce o kapansın; seçim iptali ikinci Escape'te (R3 öneri)
+        if (!circuitDismissed && window.innerWidth <= 640) {
+          dismissCircuit();
           return;
         }
         if (sidebarOpen && window.innerWidth <= 1024) {
@@ -89,7 +96,7 @@ export function App() {
         e.preventDefault();
         const next = !sidebarOpen;
         setSidebarOpen(next);
-        if (next && window.innerWidth <= 1024) setCircuitOpen(false);
+        if (next && window.innerWidth <= 640) dismissCircuit();
         return;
       }
 
@@ -118,8 +125,8 @@ export function App() {
 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-    // sidebarOpen/circuitOpen bağlaçta: Escape'in mobil çekmeceyi kapatması güncel durumu okur
-  }, [st.selCable, sidebarOpen, circuitOpen]);
+    // sidebarOpen/circuitDismissed bağlaçta: Escape'in mobil çekmeceleri kapatması güncel durumu okur
+  }, [st.selCable, sidebarOpen, circuitDismissed]);
 
   // Ses Sentezi Olayları (kontaktör, röle, motor döngüsü, termik atma, kısa devre)
   const prevSim = useRef<SimOutput | null>(null);
@@ -142,33 +149,46 @@ export function App() {
     if (prev.shorts.length === 0 && sim.shorts.length > 0) sfx.short();
   }, [st.sim, st.settings.sfx.on, st.settings.sfx.vol]);
 
-  // Dar ekranda çekmeceler dışlamalı: biri açılırken öteki kapanır
-  const onToggleCircuit = () => {
-    const next = !circuitOpen;
-    setCircuitOpen(next);
-    if (next && window.innerWidth <= 1024) setSidebarOpen(false);
-  };
+  // ≤640'ta iki kaplama birlikte açık kalmasın: denetçi açılınca çizim kapanır,
+  // çizim kenar sekmesinden açılınca denetçi kapanır.
   const onToggleSidebar = () => {
     const next = !sidebarOpen;
     setSidebarOpen(next);
-    if (next && window.innerWidth <= 1024) setCircuitOpen(false);
+    if (next && window.innerWidth <= 640) dismissCircuit();
+  };
+  const onOpenCircuit = () => {
+    setCircuitDismissed(false);
+    if (window.innerWidth <= 640) setSidebarOpen(false);
   };
 
   return (
     // sidebarOpen sınıfı masaüstü katlamayı sürer; ölü dark/light sınıfı kaldırıldı (R2 GLM #12)
-    <div className={`appContainer ${sidebarOpen ? 'sidebarOpen' : 'sidebarClosed'}`}>
+    <div className={`appContainer ${sidebarOpen ? 'sidebarOpen' : 'sidebarClosed'}${circuitDismissed ? ' circuitDismissed' : ''}`}>
       {/* 1. Üst Apple macOS Navigasyon Çubuğu */}
       <Header
         sidebarOpen={sidebarOpen}
         onToggleSidebar={onToggleSidebar}
-        circuitOpen={circuitOpen}
-        onToggleCircuit={onToggleCircuit}
       />
 
-      {/* 2. Ana Çalışma Alanı: Pano + Denetçi Çubuğu */}
+      {/* 2. Ana Çalışma Alanı: Devre Çizimi (sol, kalıcı) + Pano + Denetçi Çubuğu */}
       <div className="appBody">
-        {/* Sol: Devre Çizimi paneli (kumanda ayrı R + güç R·S·T, hover vurgu) */}
-        <CircuitPanel open={circuitOpen} onClose={() => setCircuitOpen(false)} />
+        {/* Sol: Devre Çizimi paneli — çalışma alanında kalıcı kenetli (ayrı menü yok).
+            IEC dikey sütun çizimi; ≤640 kaplamada kapat düğmesi panelin kendi X'idir. */}
+        <CircuitPanel onClose={dismissCircuit} />
+
+        {/* ≤640 gizliyken sol kenar sekmesi yeniden açar (kapatma panelin kendi X'i) */}
+        {circuitDismissed && (
+          <button
+            type="button"
+            className="circuitEdgeTab"
+            aria-label="Devre çizimini aç"
+            aria-expanded={false}
+            aria-controls="circuit-panel"
+            onClick={onOpenCircuit}
+          >
+            Çizim
+          </button>
+        )}
 
         <main className="boardZone" role="main" aria-label="Eğitim Panosu">
           {/* Pano SVG Katmanı (Birebir dokunulmaz!) */}
@@ -180,14 +200,13 @@ export function App() {
         {/* Apple macOS Denetçi / Yan Çubuk */}
         <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
-        {/* Mobil Karartma Perdesi */}
-        {(sidebarOpen || circuitOpen) && (
+        {/* Mobil Karartma Perdesi — yalnız denetçi çekmecesi (≤1024) */}
+        {sidebarOpen && (
           <div
             className="sidebarBackdrop"
             aria-hidden="true"
             onClick={() => {
               setSidebarOpen(false);
-              setCircuitOpen(false);
               requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('button[aria-controls="inspector"]')?.focus());
             }}
           />
