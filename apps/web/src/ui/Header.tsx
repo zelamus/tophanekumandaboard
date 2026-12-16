@@ -37,11 +37,9 @@ const THEME_PREF_TR: Record<'dark' | 'light' | 'system', string> = { dark: 'Koyu
 interface HeaderProps {
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
-  circuitOpen: boolean;
-  onToggleCircuit: () => void;
 }
 
-export function Header({ sidebarOpen, onToggleSidebar, circuitOpen, onToggleCircuit }: HeaderProps) {
+export function Header({ sidebarOpen, onToggleSidebar }: HeaderProps) {
   const st = useStore();
   const sim = st.sim;
   const pref = st.settings.theme;
@@ -236,24 +234,6 @@ export function Header({ sidebarOpen, onToggleSidebar, circuitOpen, onToggleCirc
         >
           {effective === 'light' ? <IconSun /> : <IconMoon />}
           <span className="headerBtnLabel" aria-hidden="true">{appearanceTr}</span>
-        </button>
-
-        {/* Devre Çizimi (sol panel) Aç/Kapa */}
-        <button
-          type="button"
-          className={`appleButton iconOnly ${circuitOpen ? 'active' : ''}`}
-          title="Devre Çizimini Aç / Kapat (sol panel)"
-          aria-label="Devre Çizimi Paneli"
-          aria-expanded={circuitOpen}
-          aria-controls="circuit-panel"
-          onClick={onToggleCircuit}
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-            <path d="M4 4v16M20 4v16M4 8h6M4 16h6M20 12h-6" />
-            <rect x="10" y="9" width="4" height="6" />
-            <circle cx="10" cy="8" r="1.6" />
-            <circle cx="14" cy="16" r="1.6" />
-          </svg>
         </button>
 
         {/* Kenar Çubuğu (Inspector) Aç/Kapa — masaüstünde gerçek katlama (R2 DeepSeek #2) */}
