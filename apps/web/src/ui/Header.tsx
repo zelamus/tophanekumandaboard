@@ -81,7 +81,7 @@ export function Header({ sidebarOpen, onToggleSidebar, circuitOpen, onToggleCirc
         </div>
         <div className="appTitles">
           <div className="appTitleRow">
-            <span className="appTitle">Tophane Kumanda</span>
+            <h1 className="appTitle">Tophane Kumanda</h1>
             <span className="appVersionBadge">Siemens Lab</span>
           </div>
           <span className="appSub">Kumanda & Motor Kontrol Simülatörü</span>
@@ -136,6 +136,7 @@ export function Header({ sidebarOpen, onToggleSidebar, circuitOpen, onToggleCirc
             );
           })}
         </div>
+        <span className="colorName" aria-hidden="true">{COLORS.find(c=>c.c===st.cableColor)?.name}</span>
 
         <div className="headerDivider" aria-hidden="true" />
 
@@ -189,6 +190,7 @@ export function Header({ sidebarOpen, onToggleSidebar, circuitOpen, onToggleCirc
           >
             <span className="dot" aria-hidden="true" />
             <span className="lbl">F3 3P</span>
+            <span className="breakerState" aria-hidden="true">{st.breakers.motor ? 'Açık' : 'Kapalı'}</span>
           </button>
           <button
             type="button"
@@ -201,6 +203,7 @@ export function Header({ sidebarOpen, onToggleSidebar, circuitOpen, onToggleCirc
           >
             <span className="dot" aria-hidden="true" />
             <span className="lbl">F1 1P</span>
+            <span className="breakerState" aria-hidden="true">{st.breakers.control ? 'Açık' : 'Kapalı'}</span>
           </button>
         </div>
 
@@ -225,13 +228,14 @@ export function Header({ sidebarOpen, onToggleSidebar, circuitOpen, onToggleCirc
         {/* Tema Değiştirici */}
         <button
           type="button"
-          className="appleButton iconOnly"
+          className="appleButton iconOnly labeled"
           title={`Görünüm: ${pref === 'system' ? `Sistem (${appearanceTr})` : THEME_PREF_TR[pref]} — tıkla: ${THEME_PREF_TR[nextTheme]} yapar`}
           // Ekran okuyucu ETKİLİ görünümü ve sıradaki durumun duyarsın (R2 Nemotron / R3 DeepSeek)
           aria-label={`Görünüm — şu an ${appearanceTr}${pref === 'system' ? ' (Sistem tercihi)' : ''}, tıkla: ${THEME_PREF_TR[nextTheme]} yapar`}
           onClick={cycleTheme}
         >
-          {effective === 'light' ? <IconMoon /> : <IconSun />}
+          {effective === 'light' ? <IconSun /> : <IconMoon />}
+          <span className="headerBtnLabel" aria-hidden="true">{appearanceTr}</span>
         </button>
 
         {/* Devre Çizimi (sol panel) Aç/Kapa */}

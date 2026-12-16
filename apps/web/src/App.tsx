@@ -18,7 +18,7 @@ export function App() {
   // Tablet/telefonda çekmece kapalı başlar; masaüstünde açık (R1: tablet ilk yük perde)
   const [sidebarOpen, setSidebarOpen] = useState(() => {
     try {
-      return window.matchMedia('(min-width: 821px)').matches;
+      return window.matchMedia('(min-width: 1025px)').matches;
     } catch {
       return true;
     }
@@ -33,7 +33,7 @@ export function App() {
 
   // Mobil çekmece odak yönetimi (R5 DeepSeek #8): açılışta etkin sekme odağı alır
   useEffect(() => {
-    if (!sidebarOpen || window.innerWidth > 820) return;
+    if (!sidebarOpen || window.innerWidth > 1024) return;
     const id = window.setTimeout(() => {
       document.querySelector<HTMLElement>('.appleSidebar [role="tab"][aria-selected="true"]')?.focus();
     }, 30);
@@ -67,11 +67,11 @@ export function App() {
 
       if (e.key === 'Escape') {
         // Mobil çekmece açıksa önce o kapansın; seçim iptali ikinci Escape'te (R3 öneri)
-        if (circuitOpen && window.innerWidth <= 820) {
+        if (circuitOpen && window.innerWidth <= 1024) {
           setCircuitOpen(false);
           return;
         }
-        if (sidebarOpen && window.innerWidth <= 820) {
+        if (sidebarOpen && window.innerWidth <= 1024) {
           setSidebarOpen(false);
           // Klavyeyle kapanışta odağı açan düğmeye iade et (R5 DeepSeek #8)
           window.requestAnimationFrame(() => {
@@ -89,7 +89,7 @@ export function App() {
         e.preventDefault();
         const next = !sidebarOpen;
         setSidebarOpen(next);
-        if (next && window.innerWidth <= 820) setCircuitOpen(false);
+        if (next && window.innerWidth <= 1024) setCircuitOpen(false);
         return;
       }
 
@@ -146,12 +146,12 @@ export function App() {
   const onToggleCircuit = () => {
     const next = !circuitOpen;
     setCircuitOpen(next);
-    if (next && window.innerWidth <= 820) setSidebarOpen(false);
+    if (next && window.innerWidth <= 1024) setSidebarOpen(false);
   };
   const onToggleSidebar = () => {
     const next = !sidebarOpen;
     setSidebarOpen(next);
-    if (next && window.innerWidth <= 820) setCircuitOpen(false);
+    if (next && window.innerWidth <= 1024) setCircuitOpen(false);
   };
 
   return (
@@ -178,14 +178,18 @@ export function App() {
         </main>
 
         {/* Apple macOS Denetçi / Yan Çubuk */}
-        <Sidebar open={sidebarOpen} />
+        <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
         {/* Mobil Karartma Perdesi */}
         {(sidebarOpen || circuitOpen) && (
           <div
             className="sidebarBackdrop"
             aria-hidden="true"
-            onClick={() => { setSidebarOpen(false); setCircuitOpen(false); }}
+            onClick={() => {
+              setSidebarOpen(false);
+              setCircuitOpen(false);
+              requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('button[aria-controls="inspector"]')?.focus());
+            }}
           />
         )}
       </div>

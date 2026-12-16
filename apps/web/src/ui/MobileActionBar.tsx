@@ -1,6 +1,6 @@
 // Mobil (dar görünüm) sabit eylem çubuğu — üst çubuk yatay kaydığında da
 // görünür kalan Geri Al / Yinele / Temizle düğmeleri. Masaüstünde gizlidir;
-// stil `styles.css` içindeki `.mobileActionBar` ile ≤820px'te açılır.
+// stil `styles.css` içindeki `.mobileActionBar` ile ≤1024px'te açılır.
 
 import { A, useStore } from '../store';
 import { clearWiresWithConfirm } from './clearWires';
@@ -8,6 +8,7 @@ import { IconUndo, IconRedo, IconTrash } from './Icons';
 
 export function MobileActionBar() {
   const st = useStore();
+  if (st.undoDepth === 0 && st.redoDepth === 0 && st.cables.length === 0) return null;
 
   const handleClearWires = () => clearWiresWithConfirm();
 

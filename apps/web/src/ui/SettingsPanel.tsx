@@ -17,11 +17,11 @@ export function SettingsPanel() {
   const themeGroup = useRadioGroup<ThemePref>(['system', 'light', 'dark'], settings.theme, (v) => A.setTheme(v));
 
   return (
-    <div className="inspectorSection" aria-label="Görünüm ve Tercihler">
+    <section className="inspectorSection" aria-label="Görünüm ve Tercihler">
       {/* 1. Kablo Yolu Stili */}
       <div className="appleCard">
         <div className="cardHeader">
-          <span className="cardTitle">Kablo Çizim Geometrisi</span>
+          <h2 className="cardTitle">Kablo Çizim Geometrisi</h2>
           <span className="sliderValue">{tr0(settings.sag)}</span>
         </div>
 
@@ -51,13 +51,14 @@ export function SettingsPanel() {
         <div className="switchRow">
           <div className="switchInfo">
             <span className="switchLabel" id="sw-vurgula">Terminal Uç Vurgusu</span>
-            <span className="switchDesc">İmleç kablonun üzerindeyken bağlı soketleri aydınlatır</span>
+            <span className="switchDesc" id="sw-vurgula-desc">İmleç kablonun üzerindeyken bağlı soketleri aydınlatır</span>
           </div>
           <button
             type="button"
             role="switch"
             aria-checked={settings.vurgula}
             aria-labelledby="sw-vurgula"
+            aria-describedby="sw-vurgula-desc"
             className={`appleSwitch ${settings.vurgula ? 'on' : ''}`}
             onClick={() => A.setSettings({ vurgula: !settings.vurgula })}
           >
@@ -69,7 +70,7 @@ export function SettingsPanel() {
       {/* 2. Ses Efektleri */}
       <div className="appleCard">
         <div className="cardHeader">
-          <span className="cardTitle">Mekanik ve Akustik Sesler</span>
+          <h2 className="cardTitle">Mekanik ve Akustik Sesler</h2>
           <span className={`statusPill ${settings.sfx.on ? 'success' : 'neutral'}`}>
             {settings.sfx.on ? 'Açık' : 'Kapalı'}
           </span>
@@ -78,13 +79,14 @@ export function SettingsPanel() {
         <div className="switchRow">
           <div className="switchInfo">
             <span className="switchLabel" id="sw-sfx">Cihaz Ses Sentezi</span>
-            <span className="switchDesc">Kontaktör çakısı, motor humu, termik atma ve sigorta sesi</span>
+            <span className="switchDesc" id="sw-sfx-desc">Kontaktör çakısı, motor humu, termik atma ve sigorta sesi</span>
           </div>
           <button
             type="button"
             role="switch"
             aria-checked={settings.sfx.on}
             aria-labelledby="sw-sfx"
+            aria-describedby="sw-sfx-desc"
             className={`appleSwitch ${settings.sfx.on ? 'on' : ''}`}
             onClick={() => A.setSettings({ sfx: { ...settings.sfx, on: !settings.sfx.on } })}
           >
@@ -119,7 +121,7 @@ export function SettingsPanel() {
       {/* 3. Görünüm Teması — Sistem/Açık/Koyu (R1: app-görünüm dayatması yerine sistem varsayanı) */}
       <div className="appleCard">
         <div className="cardHeader">
-          <span className="cardTitle">Arayüz Görünümü</span>
+          <h2 className="cardTitle">Arayüz Görünümü</h2>
           <span className="cardBadge">
             {settings.theme === 'system' ? `Sistem → ${resolveTheme('system') === 'light' ? 'Açık' : 'Koyu'}` : THEME_OPTIONS.find((t) => t.id === settings.theme)?.label}
           </span>
@@ -148,7 +150,7 @@ export function SettingsPanel() {
       {/* 4. Klavye Kısayolları */}
       <div className="appleCard">
         <div className="cardHeader">
-          <span className="cardTitle">Klavye Kısayolları</span>
+          <h2 className="cardTitle">Klavye Kısayolları</h2>
           <span className="cardBadge">macOS / Windows</span>
         </div>
 
@@ -183,6 +185,6 @@ export function SettingsPanel() {
           </div>
         </div>
       </div>
-    </div>
+    </section>
   );
 }

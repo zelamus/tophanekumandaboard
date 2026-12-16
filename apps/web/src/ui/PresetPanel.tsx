@@ -15,7 +15,7 @@ function Rail({ x, y0, y1, color }: { x: number; y0: number; y1: number; color: 
 export function MiniT4() {
   const y = 40;
   return (
-    <svg viewBox="0 0 176 78" className="schematicSvg">
+    <svg viewBox="0 0 176 78" className="schematicSvg" role="img" aria-label="TEMRİN 4 elektrik şeması">
       <Rail x={14} y0={22} y1={58} color="#b71c1c" />
       <Rail x={158} y0={22} y1={58} color="#262626" />
       <path d={`M 14 ${y} H 30`} stroke={INK} strokeWidth={1.6} />
@@ -49,7 +49,7 @@ function S1Button({ y }: { y: number }) {
 export function MiniT5() {
   const c = 30;
   return (
-    <svg viewBox="0 0 176 122" className="schematicSvg">
+    <svg viewBox="0 0 176 122" className="schematicSvg" role="img" aria-label="TEMRİN 5 elektrik şeması">
       <Rail x={158} y0={16} y1={106} color="#262626" />
       <path d={`M 10 ${c} H 16`} stroke={INK} strokeWidth={1.6} />
       <rect x={16} y={c - 8} width={12} height={16} fill="none" stroke={INK} strokeWidth={1.5} />
@@ -94,7 +94,7 @@ export function MiniT5() {
 export function MiniT6() {
   const c = 34;
   return (
-    <svg viewBox="0 0 176 128" className="schematicSvg">
+    <svg viewBox="0 0 176 128" className="schematicSvg" role="img" aria-label="TEMRİN 6 elektrik şeması">
       <Rail x={158} y0={16} y1={112} color="#262626" />
       <path d={`M 10 ${c} H 16`} stroke={INK} strokeWidth={1.6} />
       <rect x={16} y={c - 8} width={12} height={16} fill="none" stroke={INK} strokeWidth={1.5} />
@@ -168,9 +168,9 @@ export function PresetPanel() {
   };
 
   return (
-    <div className="inspectorSection" aria-label="MEB Kitap Devreleri">
+    <section className="inspectorSection" aria-label="MEB Kitap Devreleri">
       <div className="sectionIntro">
-        <span className="sectionIntroTitle">Milli Eğitim Müfredatı</span>
+        <h2 className="sectionIntroTitle">Milli Eğitim Müfredatı</h2>
         <span className="sectionIntroDesc">
           10. Sınıf Kumanda ve Kontrol Atölyesi temrin devrelerini tek tıklamayla panoya kurun.
         </span>
@@ -231,6 +231,6 @@ export function PresetPanel() {
           );
         })}
       </div>
-    </div>
+    </section>
   );
 }

@@ -87,6 +87,10 @@ function renderTelemetry(sim: SimOutput | null, zr: ZrConf) {
           <span>K{index + 1} Çekili</span>
         </div>
       );
+    } else {
+      pills.push(
+        <div key={`k${index}`} className="telemetryPill neutral off">K{index + 1}</div>
+      );
     }
   });
 
