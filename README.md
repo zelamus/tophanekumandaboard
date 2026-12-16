@@ -61,10 +61,14 @@ Sol paneldeki **Devre Çizimi** kurulu devrenin kumanda (ayrı R) ve güç (R·S
 kabloları vurgulanır. Aynı paneldeki **Motor Tipi** anahtarı motoru
 3 fazlı ↔ 1 fazlı yardımcı sargılı arasında çevirir.
 
-**Bağlantı kuralları (tüm temrinler):** kumanda ayrı R (sağda Rc) ile beslenir;
-güç R·S·T hattıdır ve termiğin sarı üç ana kutbundan (e.m1.b…e.m3.b) kontaktörün
-**alt üç NO kontağına** (x1←R→U, x2←S→V, x3←T→W) gider. Giriş soldadır (.a / c1),
-çıkış sağdadır (.b / nc·no).
+**Bağlantı kuralları:** kumanda ayrı R (sağda Rc) ile beslenir. Üç fazlı
+devrelerde güç R·S·T hattıdır ve termiğin sarı üç ana kutbundan
+(e.m1.b · e.m2.b · e.m3.b) kontaktörün **alt üç NO kontağına**
+(x1←R→U, x2←S→V, x3←T→W) gider; geri yönde R ile T yer değiştirir.
+İstisnalar: TEMRİN 4'te motor gücü yoktur; TEMRİN 19/20'de tek faz R,
+alt NO kutuplara bölünür (U ana sargı, V yardımcı sargı) ve W ortak
+nötr dönüşüdür (W→Mp). Giriş soldadır (.a), çıkış sağdadır (.b);
+buton NC bloğu c1 (giriş) → c2 (çıkış), NO bloğu nc (giriş) → no (çıkış).
 
 ## Öne Çıkanlar
 

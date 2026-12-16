@@ -1169,6 +1169,7 @@ await loadPreset('t19');
     const kka = window.__kka;
     await new Promise((res) => setTimeout(res, 400));
     const idle = { motorFaz: kka.getState().motorFaz, running: kka.getState().sim?.motor.running, missingPhase: kka.getState().sim?.motor.missingPhase };
+    const t19Ends = kka.getState().cables.map((c) => `${c.a}|${c.b}`).sort().join(';');
     // t6 kur (3 faz) → geri al → t19'a (1 faz) dönmeli (kabolar + motorFaz + presetId)
     const mod = await import('/src/presets.ts');
     const p6 = mod.PRESETS.find((x) => x.id === 't6');
@@ -1177,8 +1178,9 @@ await loadPreset('t19');
     const afterT6 = { motorFaz: kka.getState().motorFaz, presetId: kka.getState().presetId };
     kka.A.undo();
     await new Promise((res) => setTimeout(res, 400));
+    const undoneEnds = kka.getState().cables.map((c) => `${c.a}|${c.b}`).sort().join(';');
     const undone = { motorFaz: kka.getState().motorFaz, presetId: kka.getState().presetId, cables: kka.getState().cables.length };
-    return { idle, afterT6, undone, ok: idle.motorFaz === 1 && idle.running === false && idle.missingPhase === false && afterT6.motorFaz === 3 && undone.motorFaz === 1 && undone.presetId === 't19' && undone.cables > 0 };
+    return { idle, afterT6, undone, ok: idle.motorFaz === 1 && idle.running === false && idle.missingPhase === false && afterT6.motorFaz === 3 && undone.motorFaz === 1 && undone.presetId === 't19' && undone.cables > 0 && undoneEnds === t19Ends };
   });
   out.solLoopFix = r; // beklenen: ok:true
 }

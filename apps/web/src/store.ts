@@ -188,33 +188,41 @@ function nextCableId(): string {
 }
 
 /* Geri alma yığını — kablo ekleme/silme/temizleme/yüklemeden önceki KABLO
-   dilimini tutar. Yalnız kablolar geri/yineletenir; acil stop, kesici, paket,
-   ZR ve termik durumuna DOKUNULMAZ (güvenlik: geri alma acil stopu bırakmaz).
-   Kullanıcı tercihi (tema/ses) bilinçli olarak YOK — o ayarlar geri sarmaz. */
+   dilimini tutar. Yalnız belge değişimi (loadDoc/replaceDoc) ZR + motor tipi
+   + temrin kimliğini de geri/yineletebilir; kablo düzenlemeleri bunlara hiç
+   dokunmaz. Acil stop, kesici, paket, termik ve pano ayarları geri sarmaz
+   (güvenlik: geri alma acil stopu bırakmaz; tema/ses tercihi de dönmez). */
 const MAX_UNDO = 40;
 
 interface BoardSnap {
   cables: Cable[];
-  /** motor tipi + kurulu temrin de kurulumla değişir — geri alma şemayla uyumlu dönmeli (ZR yine hariç) */
-  motorFaz: MotorFaz;
-  presetId: string | null;
+  /** Yalnız belge değişimi taşır — üçlü birlikte geri/yinele; kablo işi dokunmaz */
+  doc?: { zr: ZrConf; motorFaz: MotorFaz; presetId: string | null };
+  /** Kablo işi snapshot'ı: anlık motor tipi — undo kabloyu geri alırken kullanıcının sonraki anahtar seçimini korur */
+  motorFaz?: MotorFaz;
 }
 
 let undoStack: BoardSnap[] = [];
 let redoStack: BoardSnap[] = [];
 
-/** Anlık kablo dilimini geri/yinele yığını için tek anlık görüntü olarak yakalar */
-function captureSnap(): BoardSnap {
-  return { cables: state.cables.slice(), motorFaz: state.motorFaz, presetId: state.presetId };
+/** Anlık kablo dilimini yakalar; includeDoc ise ZR + motor tipi + temrin de eklenir */
+function captureSnap(includeDoc = false): BoardSnap {
+  return includeDoc
+    ? { cables: state.cables.slice(), doc: { zr: { ...state.zr }, motorFaz: state.motorFaz, presetId: state.presetId } }
+    : { cables: state.cables.slice(), motorFaz: state.motorFaz };
 }
 
 /** Snapshot'ı durum yamasına çevirir (sim motoru topoloji değişince yeniden başlar) */
 function snapPatch(snap: BoardSnap): Partial<AppState> {
   return {
     cables: snap.cables,
-    motorFaz: snap.motorFaz,
-    presetId: snap.presetId,
+    ...(snap.doc
+      ? { zr: snap.doc.zr, motorFaz: snap.doc.motorFaz, presetId: snap.doc.presetId }
+      : snap.motorFaz !== undefined
+        ? { motorFaz: snap.motorFaz }
+        : {}),
     pressed: { b1: false, b2: false, b3: false, b4: false },
+    highlightDevice: null,
     selTerminal: null,
     selCable: null,
     carry: null,
@@ -222,8 +230,8 @@ function snapPatch(snap: BoardSnap): Partial<AppState> {
   };
 }
 
-function pushHistory(): void {
-  undoStack.push(captureSnap());
+function pushHistory(includeDoc = false): void {
+  undoStack.push(captureSnap(includeDoc));
   if (undoStack.length > MAX_UNDO) undoStack.shift();
   // Yeni bir eylem, yinelenebilir geçmişi geçersiz kılar
   redoStack = [];
@@ -421,6 +429,7 @@ export const A = {
     pushHistory();
     patch({
       cables: [...state.cables, cable],
+      presetId: null,
       selTerminal: zincir ? id : null,
       undoDepth: undoStack.length,
       redoDepth: redoStack.length,
@@ -444,19 +453,19 @@ export const A = {
 
   delCable(id: string): void {
     pushHistory();
-    patch({ cables: state.cables.filter((c) => c.id !== id), selCable: null, undoDepth: undoStack.length, redoDepth: redoStack.length });
+    patch({ cables: state.cables.filter((c) => c.id !== id), presetId: null, selCable: null, undoDepth: undoStack.length, redoDepth: redoStack.length });
   },
 
   delSelected(): void {
     if (state.selCable) A.delCable(state.selCable);
   },
 
-  /** Son pano işlemini geri al — kablo + kesici + ZR + termik birlikte döner (R2) */
+  /** Son pano işlemini geri al — kablo işi yalnız kabloyu, belge kurulumu doc üçlüsünü de döndürür */
   undo(): void {
     const snap = undoStack.pop();
     if (!snap) return;
-    // Geri alınan anlık görüntü, yineleme yığınına yazılır
-    redoStack.push(captureSnap());
+    // Geri alınan anlık görüntü, yineleme yığınına yazılır (doc varsa doc'la)
+    redoStack.push(captureSnap(!!snap.doc));
     if (redoStack.length > MAX_UNDO) redoStack.shift();
     patch({
       ...snapPatch(snap),
@@ -465,11 +474,11 @@ export const A = {
     });
   },
 
-  /** Geri alınmış son işlemi yinele — kablo + kesici + ZR + termik birlikte döner */
+  /** Geri alınmış son işlemi yinele — kablo işi yalnız kabloyu, belge kurulumu doc üçlüsünü de getirir */
   redo(): void {
     const snap = redoStack.pop();
     if (!snap) return;
-    undoStack.push(captureSnap());
+    undoStack.push(captureSnap(!!snap.doc));
     if (undoStack.length > MAX_UNDO) undoStack.shift();
     patch({
       ...snapPatch(snap),
@@ -482,7 +491,7 @@ export const A = {
 
   clearWires(): void {
     pushHistory();
-    patch({ cables: [], selTerminal: null, selCable: null, carry: null, simEpoch: state.simEpoch + 1, undoDepth: undoStack.length, redoDepth: redoStack.length });
+    patch({ cables: [], presetId: null, selTerminal: null, selCable: null, carry: null, simEpoch: state.simEpoch + 1, undoDepth: undoStack.length, redoDepth: redoStack.length });
   },
 
   /* ---- paket şalter (ana 0/1 seçici) + acil stop ---- */
@@ -551,6 +560,7 @@ export const A = {
       cables: state.cables.map((k) => (k.id === carry.cableId
         ? (carry.end === 'a' ? { ...k, a: target } : { ...k, b: target })
         : k)),
+      presetId: null,
       carry: null,
       selTerminal: null,
       selCable: null,
@@ -600,7 +610,7 @@ export const A = {
   loadDoc(doc: DocShape | null): boolean {
     const migrated = doc ? migrateDoc(doc) : null;
     if (!migrated) return false;
-    pushHistory();
+    pushHistory(true);
     this.applyDoc(migrated);
     return true;
   },
@@ -611,7 +621,7 @@ export const A = {
   replaceDoc(doc: DocShape | null): void {
     const migrated = doc ? migrateDoc(doc) : null;
     if (!migrated) return;
-    pushHistory();
+    pushHistory(true);
     this.applyDoc(migrated);
   },
 

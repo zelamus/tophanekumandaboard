@@ -87,7 +87,9 @@ export function App() {
       // KeyB via e.code: macOS Option+B bir "∫" üretir, key değeri 'b' olmaz (R3 DeepSeek #12)
       if (e.altKey && !e.ctrlKey && (e.code === 'KeyB' || e.key.toLowerCase() === 'b')) {
         e.preventDefault();
-        setSidebarOpen((prev) => !prev);
+        const next = !sidebarOpen;
+        setSidebarOpen(next);
+        if (next && window.innerWidth <= 820) setCircuitOpen(false);
         return;
       }
 
@@ -140,15 +142,27 @@ export function App() {
     if (prev.shorts.length === 0 && sim.shorts.length > 0) sfx.short();
   }, [st.sim, st.settings.sfx.on, st.settings.sfx.vol]);
 
+  // Dar ekranda çekmeceler dışlamalı: biri açılırken öteki kapanır
+  const onToggleCircuit = () => {
+    const next = !circuitOpen;
+    setCircuitOpen(next);
+    if (next && window.innerWidth <= 820) setSidebarOpen(false);
+  };
+  const onToggleSidebar = () => {
+    const next = !sidebarOpen;
+    setSidebarOpen(next);
+    if (next && window.innerWidth <= 820) setCircuitOpen(false);
+  };
+
   return (
     // sidebarOpen sınıfı masaüstü katlamayı sürer; ölü dark/light sınıfı kaldırıldı (R2 GLM #12)
     <div className={`appContainer ${sidebarOpen ? 'sidebarOpen' : 'sidebarClosed'}`}>
       {/* 1. Üst Apple macOS Navigasyon Çubuğu */}
       <Header
         sidebarOpen={sidebarOpen}
-        onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
+        onToggleSidebar={onToggleSidebar}
         circuitOpen={circuitOpen}
-        onToggleCircuit={() => setCircuitOpen((prev) => !prev)}
+        onToggleCircuit={onToggleCircuit}
       />
 
       {/* 2. Ana Çalışma Alanı: Pano + Denetçi Çubuğu */}

@@ -267,8 +267,8 @@ function Cables({ cables, sag, focusId, selId, carry, draft, onHover, apiRef, de
 
   /** görünmez vurma kopyası — hover'lı elemanı yeniden mound etmeden
    *  hover'ı sabit tutar (üst kopya görseli taşır, pointer olayı burada) */
-  const ghost = (w: Cable, d: string, sel: boolean): ReactNode => (
-    <g className={'cable ghost' + (sel ? ' sel' : '') + (focusId === w.id ? ' hov' : '')}
+  const ghost = (w: Cable, d: string, sel: boolean, devCls = ''): ReactNode => (
+    <g className={'cable ghost' + devCls + (sel ? ' sel' : '') + (focusId === w.id ? ' hov' : '')}
       onPointerEnter={() => onHover(w.id)}
       onPointerLeave={() => onHover(null)}
       onClick={(e) => {
@@ -287,8 +287,8 @@ function Cables({ cables, sag, focusId, selId, carry, draft, onHover, apiRef, de
     </g>
   );
 
-  const visual = (w: Cable, d: string, sel: boolean, cls: string): ReactNode => (
-    <g className={'cable ' + cls + (sel ? ' sel' : '') + (focusId === w.id ? ' hov' : '')}>
+  const visual = (w: Cable, d: string, sel: boolean, cls: string, devCls = ''): ReactNode => (
+    <g className={'cable ' + cls + devCls + (sel ? ' sel' : '') + (focusId === w.id ? ' hov' : '')}>
       <path className="cLine" d={d} stroke={shade(w.color, -0.55)} strokeWidth={w.güç ? 8.6 : 6.6} fill="none" strokeLinecap="round" />
       <path className="cCore" d={d} stroke={w.color} strokeWidth={w.güç ? 6.0 : 4.4} fill="none" strokeLinecap="round" />
       {w.güç && <path className="cPwr" d={d} stroke="rgba(255,255,255,0.42)" strokeWidth={1.15} fill="none" strokeLinecap="round" strokeDasharray="8 6" />}
@@ -321,8 +321,8 @@ function Cables({ cables, sag, focusId, selId, carry, draft, onHover, apiRef, de
     const d = cablePath(w.a, w.b, ia, ib, sag);
     const sel = selId === w.id;
     if (focusId && w.id === focusId) {
-      main.push(<Fragment key={`g${w.id}`}>{ghost(w, d, sel)}</Fragment>);
-      top = visual(w, d, sel, 'topCable');
+      main.push(<Fragment key={`g${w.id}`}>{ghost(w, d, sel, devCls)}</Fragment>);
+      top = visual(w, d, sel, 'topCable', devCls);
     } else {
       main.push(
         <g key={w.id} className={'cable' + (sel ? ' sel' : '') + devCls}

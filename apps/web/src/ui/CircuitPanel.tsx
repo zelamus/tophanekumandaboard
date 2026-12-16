@@ -165,14 +165,17 @@ function GucRows({ rows, y0, motorEtiket, h }: { rows: SemGuc[]; y0: number; mot
           segs.push(<path key={`s${i}`} d={`M ${xs[i] + 16} ${cy} H ${xs[i + 1] - 16}`} stroke={row.fazRenk} strokeWidth={2} fill="none" />);
         }
         segs.push(<path key="b" d={`M ${xs[n - 1] + 16} ${cy} H 228`} stroke={row.fazRenk} strokeWidth={2} fill="none" />);
-        const dy = cy - my;
-        const edgeX = mx - Math.sqrt(Math.max(0, mr * mr - dy * dy));
+        const dx = mx - 240;
+        const dy = my - cy;
+        const len = Math.hypot(dx, dy);
+        const ex = mx - (mr * dx) / len;
+        const ey = my - (mr * dy) / len;
         return (
           <g key={ri}>
             <circle cx={26} cy={cy} r={11} fill={row.fazRenk} stroke={INK} strokeWidth={1.2} />
             <text x={26} y={cy + 3.5} textAnchor="middle" fontSize={9} fontWeight={700} fill="#fff" fontFamily="system-ui">{row.faz}</text>
             {segs}
-            <path d={`M 252 ${cy} H ${edgeX}`} stroke={row.fazRenk} strokeWidth={2} fill="none" />
+            <path d={`M 252 ${cy} L ${ex} ${ey}`} stroke={row.fazRenk} strokeWidth={2} fill="none" />
             <g key={`out${ri}`}>
               <rect x={228} y={cy - 10} width={24} height={20} fill="#fff" stroke={INK} strokeWidth={1.4} />
               <text x={240} y={cy + 4} textAnchor="middle" fontSize={8.5} fontWeight={700} fill={INK} fontFamily="system-ui">{row.cikti}</text>
@@ -334,8 +337,8 @@ export function CircuitPanel({ open, onClose }: { open: boolean; onClose: () => 
           </div>
           <ul className="presetSteps circuitRules">
             <li>Kumanda ayrı R (sağda Rc) ile beslenir; güç R·S·T hattıdır.</li>
-            <li>Termik sarı üçlüsü (e.m1.b · e.m2.b · e.m3.b) → kontaktör ALT ÜÇ NO (x1/x2/x3) → U/V/W.</li>
-            <li>Giriş solda, çıkış sağda: kontaktörde .a giriş, .b çıkış; butonda c1 giriş, nc/no çıkış.</li>
+            <li>Üç fazlılarda: termik sarı üçlüsü (e.m1.b · e.m2.b · e.m3.b) → kontaktör ALT ÜÇ NO (x1/x2/x3) → U/V/W. Bir fazlılarda (TEMRİN 19/20) tek R iki kutba bölünür, W→Mp ortak dönüş.</li>
+            <li>Giriş solda, çıkış sağda: kontaktörde .a giriş, .b çıkış; buton NC bloğu c1→c2, NO bloğu nc→no.</li>
             <li>Ters yönde R ile T yer değiştirir (K2: x1→W, x3→U).</li>
           </ul>
         </div>
