@@ -19,24 +19,25 @@ export function DevicePanel() {
   };
 
   return (
-    <div className="inspectorSection" aria-label="Cihaz Kontrolleri">
+    <section className="inspectorSection" aria-label="Cihaz Kontrolleri">
       {/* 1. Pano Sigortası */}
       <div className="appleCard">
         <div className="cardHeader">
-          <span className="cardTitle">Pano Sigortası</span>
+          <h2 className="cardTitle">Pano Sigortası</h2>
           <span className="cardBadge">MCB</span>
         </div>
 
         <div className="switchRow">
           <div className="switchInfo">
             <span className="switchLabel" id="sw-paket">Paket Şalter</span>
-            <span className="switchDesc">Güç devresi (R/S/T) ana 0/1 şalteri — kapalıyken motor tarafı beslemesiz; kumanda devresi çalışmaya devam eder</span>
+            <span className="switchDesc" id="sw-paket-desc">Güç devresi (R/S/T) ana 0/1 şalteri — kapalıyken motor tarafı beslemesiz; kumanda devresi çalışmaya devam eder</span>
           </div>
           <button
             type="button"
             role="switch"
             aria-checked={st.paket}
             aria-labelledby="sw-paket"
+            aria-describedby="sw-paket-desc"
             className={`appleSwitch ${st.paket ? 'on' : ''}`}
             onClick={() => {
               sfx.breaker(!st.paket);
@@ -52,13 +53,14 @@ export function DevicePanel() {
         <div className="switchRow">
           <div className="switchInfo">
             <span className="switchLabel" id="sw-f3">F3 Motor Sigortası (3P)</span>
-            <span className="switchDesc">400V 3-Fazlı ana motor beslemesi</span>
+            <span className="switchDesc" id="sw-f3-desc">400V 3-Fazlı ana motor beslemesi</span>
           </div>
           <button
             type="button"
             role="switch"
             aria-checked={st.breakers.motor}
             aria-labelledby="sw-f3"
+            aria-describedby="sw-f3-desc"
             className={`appleSwitch ${st.breakers.motor ? 'on' : ''}`}
             onClick={() => handleBreaker('motor')}
           >
@@ -71,13 +73,14 @@ export function DevicePanel() {
         <div className="switchRow">
           <div className="switchInfo">
             <span className="switchLabel" id="sw-f1">F1 Kumanda Sigortası (1P)</span>
-            <span className="switchDesc">230V Kumanda devresi (Rc) fazı</span>
+            <span className="switchDesc" id="sw-f1-desc">230V Kumanda devresi (Rc) fazı</span>
           </div>
           <button
             type="button"
             role="switch"
             aria-checked={st.breakers.control}
             aria-labelledby="sw-f1"
+            aria-describedby="sw-f1-desc"
             className={`appleSwitch ${st.breakers.control ? 'on' : ''}`}
             onClick={() => handleBreaker('control')}
           >
@@ -90,13 +93,14 @@ export function DevicePanel() {
         <div className="switchRow">
           <div className="switchInfo">
             <span className="switchLabel" id="sw-estop">Acil Stop</span>
-            <span className="switchDesc">Basılıyken TÜM besleme kaynakları kesilir; tekrar tıklayınca bırakılır</span>
+            <span className="switchDesc" id="sw-estop-desc">Basılıyken TÜM besleme kaynakları kesilir; tekrar tıklayınca bırakılır</span>
           </div>
           <button
             type="button"
             role="switch"
             aria-checked={st.estop}
             aria-labelledby="sw-estop"
+            aria-describedby="sw-estop-desc"
             className={`appleSwitch danger ${st.estop ? 'on' : ''}`}
             onClick={() => {
               sfx.breaker(!st.estop);
@@ -111,7 +115,7 @@ export function DevicePanel() {
       {/* 2. Termik Röle */}
       <div className="appleCard">
         <div className="cardHeader">
-          <span className="cardTitle">Termik Röle (e)</span>
+          <h2 className="cardTitle">Termik Röle (e)</h2>
           <span className={`statusPill ${st.termikArmed ? 'success' : 'danger'}`}>
             {st.termikArmed ? 'Devrede (Normal)' : 'ATTI (Hata)'}
           </span>
@@ -133,7 +137,7 @@ export function DevicePanel() {
       {/* 3. Zaman Rölesi (ZR d2) */}
       <div className="appleCard">
         <div className="cardHeader">
-          <span className="cardTitle">Zaman Rölesi (d2 ZR)</span>
+          <h2 className="cardTitle">Zaman Rölesi (d2 ZR)</h2>
           <span className="timeBadge tabularNum">{tr1(st.zr.delayMs / 1000)} sn</span>
         </div>
 
@@ -191,6 +195,6 @@ export function DevicePanel() {
           </div>
         </div>
       </div>
-    </div>
+    </section>
   );
 }

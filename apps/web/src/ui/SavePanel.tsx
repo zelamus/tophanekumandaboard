@@ -51,6 +51,7 @@ export function SavePanel() {
   const [name, setName] = useState('');
   const [items, setItems] = useState<SaveMeta[]>([]);
   const [statusMessage, setStatusMessage] = useState<string>('');
+  const [statusKind, setStatusKind] = useState<'info' | 'success' | 'error'>('info');
   const [isOnline, setIsOnline] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -92,8 +93,9 @@ export function SavePanel() {
     });
   }, []);
 
-  const flash = useCallback((msg: string) => {
+  const flash = useCallback((msg: string, kind: 'info' | 'success' | 'error' = 'info') => {
     setStatusMessage(msg);
+    setStatusKind(kind);
     if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
     flashTimer.current = window.setTimeout(() => setStatusMessage(''), 3500);
   }, []);
@@ -125,10 +127,10 @@ export function SavePanel() {
         serverOk = false;
       }
       // Dürüst tablo: ikimiz / biri / hiçkimiz — beyaz yalan yok (R3 DeepSeek #5)
-      if (serverOk && localOk) flash('Buluta ve yerel belleğe kaydedildi');
+      if (serverOk && localOk) flash('Buluta ve yerel belleğe kaydedildi', 'success');
       else if (serverOk) flash('Buluta kaydedildi; yerel bellek yazılamadı');
-      else if (localOk) flash('Tarayıcı yerel belleğine kaydedildi');
-      else flash('Kaydedilemedi — sunucuya ve tarayıcı belleğine yazılamadı');
+      else if (localOk) flash('Tarayıcı yerel belleğine kaydedildi', 'success');
+      else flash('Kaydedilemedi — sunucuya ve tarayıcı belleğine yazılamadı', 'error');
       if (serverOk || localOk) setName('');
       void refresh();
     } finally {
@@ -149,18 +151,18 @@ export function SavePanel() {
         doc = j.doc ?? null;
       }
       if (!isDocShape(doc)) {
-        flash('Kayıt bozuk: geçersiz devre biçimi');
+        flash('Kayıt bozuk: geçersiz devre biçimi', 'error');
         return;
       }
       const ok = await guardBoardReplace(`"${m.name}" kaydını yüklemek`);
       if (!ok) return;
       if (A.loadDoc(doc)) {
-        flash(`"${m.name}" panoya yüklendi`);
+        flash(`"${m.name}" panoya yüklendi`, 'success');
       } else {
-        flash('Kayıt yüklenemedi: eski kayıt yeni buton bağlantılarıyla uyumlu değil');
+        flash('Kayıt yüklenemedi: eski kayıt yeni buton bağlantılarıyla uyumlu değil', 'error');
       }
     } catch {
-      flash('Kayıt yüklenirken hata oluştu');
+      flash('Kayıt yüklenirken hata oluştu', 'error');
     }
   };
 
@@ -186,12 +188,12 @@ export function SavePanel() {
         try {
           localStorage.setItem(LS_KEY, JSON.stringify(localList().filter((x) => x.id !== m.id)));
         } catch {
-          flash('Silinemedi — yerel bellek yazılamadı');
+          flash('Silinemedi — yerel bellek yazılamadı', 'error');
           return;
         }
-        flash('Yerelden silindi' + (hasTwin ? '; bulut kopyası çevrimdışıyken silinemez' : ''));
+        flash('Yerelden silindi' + (hasTwin ? '; bulut kopyası çevrimdışıyken silinemez' : ''), hasTwin ? 'info' : 'success');
       } else {
-        flash('Silinemedi — çevrimdışı olabilirsiniz');
+        flash('Silinemedi — çevrimdışı olabilirsiniz', 'error');
         return;
       }
     } else {
@@ -201,8 +203,8 @@ export function SavePanel() {
         serverOk = r.ok || r.status === 404;
         if (!serverOk) {
           // Sunucu CEVAP verdiyse "erişilemiyor" ezberi yanlış olur (R5 GLM #1 / Nemotron öneri)
-          if (r.status >= 500) flash(`Silinemedi — sunucu hata verdi (${r.status})`);
-          else flash('Silinemedi — sunucuya erişilemiyor');
+          if (r.status >= 500) flash(`Silinemedi — sunucu hata verdi (${r.status})`, 'error');
+          else flash('Silinemedi — sunucuya erişilemiyor', 'error');
           return;
         }
         let localOk = true;
@@ -213,7 +215,7 @@ export function SavePanel() {
         }
         // Başarılı silme dürüst teyit edilir — diğer yolların bildirim deseniyle
         // uyumlu; satırın yok oluşu tek başına ipucu sayılmaz (R5 GLM öneri)
-        if (localOk) flash('Kayıt silindi');
+        if (localOk) flash('Kayıt silindi', 'success');
         else flash('Sunucudan silindi; yerel bellek kopyası silinemedi');
       } catch {
         // Ağ düştü: "Sunucu Aktif" rozası hemen yeşilden çıkmalı (R5 DeepSeek #3)
@@ -222,12 +224,12 @@ export function SavePanel() {
           try {
             localStorage.setItem(LS_KEY, JSON.stringify(localList().filter((x) => x.id !== m.id)));
           } catch {
-            flash('Silinemedi — yerel bellek yazılamadı');
+            flash('Silinemedi — yerel bellek yazılamadı', 'error');
             return;
           }
           flash('Yerelden silindi; bulut kopyası çevrimdışıyken silinemez');
         } else {
-          flash('Silinemedi — çevrimdışı olabilirsiniz');
+          flash('Silinemedi — çevrimdışı olabilirsiniz', 'error');
           return;
         }
       }
@@ -265,12 +267,12 @@ export function SavePanel() {
     try {
       parsed = JSON.parse(await file.text());
     } catch {
-      flash('Geçersiz JSON dosyası');
+      flash('Geçersiz JSON dosyası', 'error');
       e.target.value = '';
       return;
     }
     if (!isDocShape(parsed)) {
-      flash('JSON yüklenemedi: geçersiz devre biçimi');
+      flash('JSON yüklenemedi: geçersiz devre biçimi', 'error');
       e.target.value = '';
       return;
     }
@@ -281,22 +283,22 @@ export function SavePanel() {
       return;
     }
     if (A.loadDoc(doc)) {
-      flash('JSON dosyası başarıyla panoya yüklendi');
+      flash('JSON dosyası başarıyla panoya yüklendi', 'success');
     } else {
-      flash('JSON yüklenemedi: eski kayıt yeni buton bağlantılarıyla uyumlu değil');
+      flash('JSON yüklenemedi: eski kayıt yeni buton bağlantılarıyla uyumlu değil', 'error');
     }
     e.target.value = '';
   };
 
   return (
-    <div className="inspectorSection" aria-label="Devre Kayıtları">
+    <section className="inspectorSection" aria-label="Devre Kayıtları">
       {/* Panel düzeyinde kalıcı canlı bölge — boşken :empty ile gizli (R3 DeepSeek #3) */}
-      <div className="toastNotice" role="status" aria-live="polite">{statusMessage}</div>
+      <div className={`toastNotice ${statusKind}`} role="status" aria-live="polite">{statusMessage}</div>
 
       {/* Kaydet Girişi */}
       <div className="appleCard">
         <div className="cardHeader">
-          <span className="cardTitle">Yeni Kayıt Oluştur</span>
+          <h2 className="cardTitle">Yeni Kayıt Oluştur</h2>
           <span className={`statusPill ${isOnline ? 'success' : 'neutral'}`}>
             {isOnline ? 'Sunucu Aktif' : 'Çevrimdışı'}
           </span>
@@ -321,7 +323,7 @@ export function SavePanel() {
             disabled={isSaving}
             onClick={() => void doSave()}
           >
-            Kaydet
+            {isSaving ? 'Kaydediliyor…' : 'Kaydet'}
           </button>
         </div>
       </div>
@@ -329,7 +331,7 @@ export function SavePanel() {
       {/* Kayıtlar Listesi */}
       <div className="appleCard">
         <div className="cardHeader">
-          <span className="cardTitle">Kayıtlı Devreler</span>
+          <h2 className="cardTitle">Kayıtlı Devreler</h2>
           <span className="countBadge">{items.length}</span>
         </div>
 
@@ -383,7 +385,7 @@ export function SavePanel() {
       {/* JSON Dışa / İçe Aktar */}
       <div className="appleCard">
         <div className="cardHeader">
-          <span className="cardTitle">Dosya İşlemleri</span>
+          <h2 className="cardTitle">Dosya İşlemleri</h2>
         </div>
         <div className="fileActionRow">
           <button type="button" className="appleButton secondary" onClick={exportJson}>
@@ -412,6 +414,6 @@ export function SavePanel() {
           />
         </div>
       </div>
-    </div>
+    </section>
   );
 }

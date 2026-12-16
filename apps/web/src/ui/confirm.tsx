@@ -123,7 +123,7 @@ export function ConfirmDialogHost() {
               if (e.key === 'Tab') e.preventDefault(); // küresel yakalayıcı halkalar
             }}
           >
-            <span className="confirmTitle" id="confirmTitle">{active.title}</span>
+            <h2 className="confirmTitle" id="confirmTitle">{active.title}</h2>
             {active.body && <p className="confirmBody" id="confirmBody">{active.body}</p>}
             <div className="confirmActions">
               <button ref={cancelRef} type="button" className="confirmBtn" onClick={() => settle(false)}>
