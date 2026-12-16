@@ -36,7 +36,28 @@ export function App() {
   const dismissCircuit = () => {
     setCircuitDismissed(true);
     A.setHighlightDevice(null);
+    // ≤640 kaplama kapanınca odak kenar sekmesine döner (odak gövdeye düşmesin)
+    if (window.innerWidth <= 640) {
+      window.requestAnimationFrame(() => {
+        document.querySelector<HTMLElement>('.circuitEdgeTab')?.focus();
+      });
+    }
   };
+
+  const prevW = useRef(typeof window !== 'undefined' ? window.innerWidth : 0);
+
+  // Genişlik ≤640'a girerken denetçi açık + çizim kaplama görünürse çizimi kapat.
+  // ≤640'tan çıkışta otomatik yeniden açma yok (kapatılmış durum sürer; üstü CSS sürer).
+  useEffect(() => {
+    const onResize = () => {
+      const w = window.innerWidth;
+      const prev = prevW.current;
+      prevW.current = w;
+      if (prev > 640 && w <= 640 && sidebarOpen && !circuitDismissed) dismissCircuit();
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [sidebarOpen, circuitDismissed]);
 
   // Mobil çekmece odak yönetimi (R5 DeepSeek #8): açılışta etkin sekme odağı alır
   useEffect(() => {
@@ -159,6 +180,12 @@ export function App() {
   const onOpenCircuit = () => {
     setCircuitDismissed(false);
     if (window.innerWidth <= 640) setSidebarOpen(false);
+    // Kenar sekmesi kapanınca odak panel kapat düğmesine geçer (yalnız ≤640 görünür)
+    if (window.innerWidth <= 640) {
+      window.requestAnimationFrame(() => {
+        document.querySelector<HTMLElement>('#circuit-panel .circuitClose')?.focus();
+      });
+    }
   };
 
   return (

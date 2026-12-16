@@ -22,8 +22,8 @@ const NEUTRAL = '#262626';
 const W = 320;
 const SLOT = 36;
 
-/** Panel içi çizim tipi: sem tiplerine ek olarak güç dönüş hattı ('baglanti'). */
-type PanelTip = SemTip | 'baglanti';
+/** Panel içi çizim tipi: sem tiplerine ek olarak güç dönüş hattı ('baglanti') ve kapalı termik güç köprüsü ('kopru'). */
+type PanelTip = SemTip | 'baglanti' | 'kopru';
 interface PanelCihaz {
   dev: string;
   etiket: string;
@@ -54,7 +54,7 @@ const DESC: Record<SemTip, string> = {
  */
 function describeDevice(d: PanelCihaz): string {
   const et = d.etiket;
-  if (/^e\.m\d/.test(et)) {
+  if (/^e\.m\d/.test(et) || d.tip === 'kopru') {
     return 'Termik rölenin güç kontağı — motor akımı bu koldan geçer. Aşırı yükte açar ve kumandayı keser.';
   }
   if (et.includes('ortak dönüş') || d.tip === 'baglanti') {
@@ -122,7 +122,7 @@ function extent(tip: PanelTip): number {
   if (tip === 'bobin') return 9;
   if (tip === 'lamba') return 10;
   if (tip === 'sigorta') return 11;
-  if (tip === 'baglanti') return 6;
+  if (tip === 'baglanti' || tip === 'kopru') return 6;
   return 14;
 }
 
@@ -153,6 +153,14 @@ function SemSymbol({ tip, x, y }: { tip: PanelTip; x: number; y: number }) {
       <g stroke={INK} strokeWidth={sw} fill="none">
         <path d={`M ${x} ${y - 6} V ${y + 6}`} />
         <circle cx={x} cy={y} r={1.8} fill={INK} stroke="none" />
+      </g>
+    );
+  }
+  if (tip === 'kopru') {
+    return (
+      <g stroke={INK} strokeWidth={2.1} fill="none">
+        <path d={`M ${x} ${y - 6} V ${y + 6}`} />
+        <circle cx={x} cy={y} r={2.6} fill={INK} stroke="none" />
       </g>
     );
   }
@@ -294,7 +302,7 @@ function powerDev(d: { dev: string; etiket: string }): PanelCihaz {
     return { dev: d.dev, etiket: d.etiket, tip: 'baglanti' };
   }
   if (d.dev === 'e' || /^e\.m\d/.test(d.etiket)) {
-    return { dev: d.dev, etiket: d.etiket, tip: 'kontakNO' };
+    return { dev: d.dev, etiket: d.etiket, tip: 'kopru' };
   }
   return { dev: d.dev, etiket: d.etiket, tip: 'kontakNO' };
 }
