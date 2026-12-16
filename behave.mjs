@@ -17,7 +17,8 @@ const loadPreset = async (id) => {
     const kka = window.__kka;
     const mod = await import('/src/presets.ts');
     const p = mod.PRESETS.find((x) => x.id === pid);
-    kka.A.loadDoc({ v: 2, cables: mod.presetCables(p), breakers: { motor: true, control: true }, zr: { delayMs: 3000, mode: 'düz' }, termikArmed: true });
+    // temrin kendi ZR/motor tipini getirirse kurulum onu uygular (T13/T19/T20); yoksa varsayılanlar
+    kka.A.loadDoc({ v: 2, cables: mod.presetCables(p), breakers: { motor: true, control: true }, zr: p.zr ?? { delayMs: 3000, mode: 'düz' }, motorFaz: p.motorFaz ?? 3, presetId: p.id, termikArmed: true });
   }, id);
   await new Promise((r) => setTimeout(r, 400));
 };
@@ -877,6 +878,311 @@ await loadPreset('t5');
     return { unstable: out.unstable };
   });
   out.unstableDetect = r; // beklenen: true
+}
+
+/* ---- T7: b3 jog kesik çalışma; b2 bas-bırak mühürlü sürekli; b1 durdur ---- */
+await loadPreset('t7');
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    const oku = () => ({ c1: kka.getState().sim?.dev.contactors.c1, motor: kka.getState().sim?.motor.running });
+    // b3 (jog) basılı tut → kesik çalışma
+    kka.A.pressButton('b3');
+    await new Promise((res) => setTimeout(res, 500));
+    const during = oku();
+    kka.A.releaseButton('b3');
+    await new Promise((res) => setTimeout(res, 500));
+    const released = oku();
+    // b2 (start) bas-bırak → mühürlenir, çalışmaya devam eder
+    kka.A.pressButton('b2');
+    await new Promise((res) => setTimeout(res, 500));
+    kka.A.releaseButton('b2');
+    await new Promise((res) => setTimeout(res, 500));
+    const latched = oku();
+    // b1 (S0) → durur
+    kka.A.pressButton('b1');
+    await new Promise((res) => setTimeout(res, 400));
+    const stopped = oku();
+    kka.A.releaseButton('b1');
+    return { during, released, latched, stopped };
+  });
+  out.t7 = r; // beklenen: during {c1:true,motor:true}; released {c1:false,motor:false}; latched {c1:true,motor:true}; stopped {c1:false,motor:false}
+}
+
+/* ---- T10: ileri K1 mühürlenir; çalışırken b3 kilitli; b1 sonrası geri K2 ---- */
+await loadPreset('t10');
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    const oku = () => ({
+      c1: kka.getState().sim?.dev.contactors.c1,
+      c2: kka.getState().sim?.dev.contactors.c2,
+      motorRunning: kka.getState().sim?.motor.running,
+      dir: kka.getState().sim?.motor.dir,
+      extGreen: kka.getState().sim?.ext.green,
+      extYellow: kka.getState().sim?.ext.yellow,
+      extRed: kka.getState().sim?.ext.red,
+    });
+    // b2 (ileri) bas → K1 çeker, motor ileri döner, yeşil yanar
+    kka.A.pressButton('b2');
+    await new Promise((res) => setTimeout(res, 500));
+    const started = oku();
+    kka.A.releaseButton('b2');
+    await new Promise((res) => setTimeout(res, 500));
+    const sealed = oku(); // mühür: bırakınca da aynı kalmalı
+    // çalışırken b3 (geri) → elektriksel kilit: K2 çekmemeli
+    kka.A.pressButton('b3');
+    await new Promise((res) => setTimeout(res, 500));
+    const interlock = oku();
+    kka.A.releaseButton('b3');
+    await new Promise((res) => setTimeout(res, 300));
+    // b1 (S0) → hepsi söner, kırmızı yanar
+    kka.A.pressButton('b1');
+    await new Promise((res) => setTimeout(res, 400));
+    const stopped = oku();
+    kka.A.releaseButton('b1');
+    await new Promise((res) => setTimeout(res, 300));
+    // b3 (geri) → K2 çeker, motor geri döner, sarı yanar
+    kka.A.pressButton('b3');
+    await new Promise((res) => setTimeout(res, 500));
+    const reversed = oku();
+    kka.A.releaseButton('b3');
+    return { started, sealed, interlock, stopped, reversed };
+  });
+  out.t10 = r; // beklenen: started {c1:true,motorRunning:true,dir:1,extGreen:true}; sealed aynı; interlock c2:false; stopped {motorRunning:false,extRed:true}; reversed {c2:true,dir:-1,extYellow:true}
+}
+
+/* ---- T13: ZR düz 10000ms — b2 bas-bırak çalışır, süre dolunca motor durur ---- */
+await loadPreset('t13');
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    kka.A.pressButton('b2');
+    await new Promise((res) => setTimeout(res, 500));
+    kka.A.releaseButton('b2');
+    await new Promise((res) => setTimeout(res, 500));
+    const wasRunning = kka.getState().sim?.motor.running;
+    // 10 sn'lik ZR süresi dolana kadar 500 ms aralıkla yokla (en fazla ~13 sn)
+    let polls = 0;
+    while (polls < 26) {
+      await new Promise((res) => setTimeout(res, 500));
+      polls++;
+      if (!kka.getState().sim?.motor.running) break;
+    }
+    const finalSim = kka.getState().sim;
+    return { wasRunning, polls, final: { motor: finalSim?.motor.running, c1: finalSim?.dev.contactors.c1 } };
+  });
+  out.t13 = r; // beklenen: wasRunning true; final {motor:false,c1:false}
+}
+
+/* ---- T16: b2 bas-bırak çalıştırır (K3); b2 tekrar bas-bırak durdurur ---- */
+await loadPreset('t16');
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    const oku = () => ({
+      c1: kka.getState().sim?.dev.contactors.c1,
+      c2: kka.getState().sim?.dev.contactors.c2,
+      c3: kka.getState().sim?.dev.contactors.c3,
+      motorRunning: kka.getState().sim?.motor.running,
+      unstable: kka.getState().sim?.unstable,
+    });
+    // b2 bas-bırak → motor çalışır, K3 tutar (K1 bırakınca düşebilir)
+    kka.A.pressButton('b2');
+    await new Promise((res) => setTimeout(res, 500));
+    const duringFirst = oku();
+    kka.A.releaseButton('b2');
+    await new Promise((res) => setTimeout(res, 500));
+    const first = oku();
+    // b2 tekrar bas-bırak → durur
+    kka.A.pressButton('b2');
+    await new Promise((res) => setTimeout(res, 500));
+    const duringSecond = oku();
+    kka.A.releaseButton('b2');
+    await new Promise((res) => setTimeout(res, 500));
+    const second = oku();
+    return { duringFirst, first, duringSecond, second, settledStable: first.unstable === false && second.unstable === false };
+  });
+  out.t16 = r; // beklenen: first motorRunning:true, c3:true; second {motorRunning:false,c3:false,c2:false}; settledStable true
+}
+
+/* ---- T19: bir fazlı motor (motorFaz=1) — b2 bas-bırak ileri çalıştırır, b1 durdur ---- */
+await loadPreset('t19');
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    const oku = () => ({
+      c1: kka.getState().sim?.dev.contactors.c1,
+      motorRunning: kka.getState().sim?.motor.running,
+      dir: kka.getState().sim?.motor.dir,
+    });
+    const motorFaz = kka.getState().motorFaz;
+    // b2 (start) bas-bırak → mühürlenir, ileri döner
+    kka.A.pressButton('b2');
+    await new Promise((res) => setTimeout(res, 500));
+    kka.A.releaseButton('b2');
+    await new Promise((res) => setTimeout(res, 500));
+    const started = oku();
+    // b1 (S0) → durur
+    kka.A.pressButton('b1');
+    await new Promise((res) => setTimeout(res, 400));
+    const stopped = oku();
+    kka.A.releaseButton('b1');
+    return { motorFaz, started, stopped };
+  });
+  out.t19 = r; // beklenen: motorFaz 1; started {c1:true,motorRunning:true,dir:1}; stopped {motorRunning:false}
+}
+
+/* ---- T20: bir fazlı motor (motorFaz=1) — ileri ve geri bas-bırak çalıştırma ---- */
+await loadPreset('t20');
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    const oku = () => ({
+      c1: kka.getState().sim?.dev.contactors.c1,
+      c2: kka.getState().sim?.dev.contactors.c2,
+      motorRunning: kka.getState().sim?.motor.running,
+      dir: kka.getState().sim?.motor.dir,
+    });
+    const motorFaz = kka.getState().motorFaz;
+    // b2 (ileri) bas-bırak → ileri döner
+    kka.A.pressButton('b2');
+    await new Promise((res) => setTimeout(res, 500));
+    kka.A.releaseButton('b2');
+    await new Promise((res) => setTimeout(res, 500));
+    const forward = oku();
+    // b1 (S0) → durur
+    kka.A.pressButton('b1');
+    await new Promise((res) => setTimeout(res, 400));
+    const stopped = oku();
+    kka.A.releaseButton('b1');
+    await new Promise((res) => setTimeout(res, 300));
+    // b3 (geri) bas-bırak → geri döner (K2)
+    kka.A.pressButton('b3');
+    await new Promise((res) => setTimeout(res, 500));
+    kka.A.releaseButton('b3');
+    await new Promise((res) => setTimeout(res, 500));
+    const reverse = oku();
+    return { motorFaz, forward, stopped, reverse };
+  });
+  out.t20 = r; // beklenen: motorFaz 1; forward {dir:1,motorRunning:true}; reverse {c2:true,dir:-1,motorRunning:true}
+}
+
+/* ---- T11: butonsal kilit — jog ile anında yön değişimi, iki kontaktör aynı anda çekmez ---- */
+await loadPreset('t11');
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    const motor = () => kka.getState().sim?.motor;
+    const ct = () => kka.getState().sim?.dev.contactors;
+    const armed = () => kka.getState().sim?.dev.termik.armed;
+    // ileri jog b2 bas-bırak → K1 mühürlenir
+    kka.A.pressButton('b2');
+    await new Promise((res) => setTimeout(res, 500));
+    kka.A.releaseButton('b2');
+    await new Promise((res) => setTimeout(res, 500));
+    const fwd = { c1: ct()?.c1, c2: ct()?.c2, running: motor()?.running, dir: motor()?.dir, armed: armed() };
+    // geri jog b3 bas (ileri çalışırken) → K1 düşmeli, K2 çekmeli
+    kka.A.pressButton('b3');
+    await new Promise((res) => setTimeout(res, 600));
+    const transfer = { c1: ct()?.c1, c2: ct()?.c2, running: motor()?.running, dir: motor()?.dir, armed: armed() };
+    kka.A.releaseButton('b3');
+    await new Promise((res) => setTimeout(res, 500));
+    const revLatched = { c1: ct()?.c1, c2: ct()?.c2, running: motor()?.running, dir: motor()?.dir };
+    // ileri jog b2 bas → geri mühür bozulmalı, K1 çekmeli
+    kka.A.pressButton('b2');
+    await new Promise((res) => setTimeout(res, 600));
+    const back = { c1: ct()?.c1, c2: ct()?.c2, running: motor()?.running, dir: motor()?.dir, armed: armed() };
+    kka.A.releaseButton('b2');
+    await new Promise((res) => setTimeout(res, 400));
+    // S0 durdur
+    kka.A.pressButton('b1');
+    await new Promise((res) => setTimeout(res, 400));
+    const stopped = { c1: ct()?.c1, c2: ct()?.c2, running: motor()?.running };
+    kka.A.releaseButton('b1');
+    return { fwd, transfer, revLatched, back, stopped, stable: kka.getState().sim?.unstable === false };
+  });
+  out.t11 = r; // beklenen: fwd{c1:true,dir:1}; transfer{c1:false,c2:true,dir:-1,armed:true}; back{c1:true,dir:1,armed:true}; stopped{running:false}
+}
+
+/* ---- T15: sınır anahtarı — b4 basınca o yön durur ---- */
+await loadPreset('t15');
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    const motor = () => kka.getState().sim?.motor;
+    const ct = () => kka.getState().sim?.dev.contactors;
+    kka.A.pressButton('b2');
+    await new Promise((res) => setTimeout(res, 500));
+    kka.A.releaseButton('b2');
+    await new Promise((res) => setTimeout(res, 500));
+    const fwd = { c1: ct()?.c1, running: motor()?.running, dir: motor()?.dir };
+    // sınır b4 bas → LS1 NC açılır, K1 düşer
+    kka.A.pressButton('b4');
+    await new Promise((res) => setTimeout(res, 500));
+    const atLimit = { c1: ct()?.c1, running: motor()?.running, d1: kka.getState().sim?.dev.d1 };
+    kka.A.releaseButton('b4');
+    await new Promise((res) => setTimeout(res, 400));
+    // geri başlat → sonra sınır tekrar: d1 üzerinden LS2 düşürmeli
+    kka.A.pressButton('b3');
+    await new Promise((res) => setTimeout(res, 500));
+    kka.A.releaseButton('b3');
+    await new Promise((res) => setTimeout(res, 500));
+    const rev = { c2: ct()?.c2, running: motor()?.running, dir: motor()?.dir };
+    kka.A.pressButton('b4');
+    await new Promise((res) => setTimeout(res, 500));
+    const revLimit = { c2: ct()?.c2, running: motor()?.running };
+    kka.A.releaseButton('b4');
+    await new Promise((res) => setTimeout(res, 300));
+    return { fwd, atLimit, rev, revLimit };
+  });
+  out.t15 = r; // beklenen: fwd{running:true,dir:1}; atLimit{running:false}; rev{running:true,dir:-1}; revLimit{running:false}
+}
+
+/* ---- cihaz vurgusu: T10 başlat → c1 vurgusu kablo + çerçeve çizer ---- */
+await loadPreset('t10');
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    // b2 bas-bırak → başlat ve mühürle
+    kka.A.pressButton('b2');
+    await new Promise((res) => setTimeout(res, 500));
+    kka.A.releaseButton('b2');
+    await new Promise((res) => setTimeout(res, 500));
+    const motorRunning = kka.getState().sim?.motor.running;
+    kka.A.setHighlightDevice('c1');
+    await new Promise((res) => setTimeout(res, 300));
+    const highlightDevice = kka.getState().highlightDevice;
+    const hasDevHit = !!document.querySelector('.cable.devHit');
+    const hasDevOutline = !!document.querySelector('.devOutline');
+    kka.A.setHighlightDevice(null);
+    const cleared = kka.getState().highlightDevice;
+    return { motorRunning, highlightDevice, hasDevHit, hasDevOutline, ok: highlightDevice === 'c1' && hasDevHit && hasDevOutline, cleared };
+  });
+  out.highlight = r; // beklenen: {highlightDevice:'c1',hasDevHit:true,hasDevOutline:true,ok:true,cleared:null}
+}
+
+/* ---- sol-loop S1/S3: 1 faz boşta faz-eksik görünmez; geri alma motor tipini de döndürür ---- */
+await loadPreset('t19');
+{
+  const r = await page.evaluate(async () => {
+    const kka = window.__kka;
+    await new Promise((res) => setTimeout(res, 400));
+    const idle = { motorFaz: kka.getState().motorFaz, running: kka.getState().sim?.motor.running, missingPhase: kka.getState().sim?.motor.missingPhase };
+    const t19Ends = kka.getState().cables.map((c) => `${c.a}|${c.b}`).sort().join(';');
+    // t6 kur (3 faz) → geri al → t19'a (1 faz) dönmeli (kabolar + motorFaz + presetId)
+    const mod = await import('/src/presets.ts');
+    const p6 = mod.PRESETS.find((x) => x.id === 't6');
+    kka.A.replaceDoc({ v: 2, cables: mod.presetCables(p6), breakers: { motor: true, control: true }, zr: { delayMs: 3000, mode: 'düz' }, motorFaz: 3, presetId: 't6', termikArmed: true });
+    await new Promise((res) => setTimeout(res, 300));
+    const afterT6 = { motorFaz: kka.getState().motorFaz, presetId: kka.getState().presetId };
+    kka.A.undo();
+    await new Promise((res) => setTimeout(res, 400));
+    const undoneEnds = kka.getState().cables.map((c) => `${c.a}|${c.b}`).sort().join(';');
+    const undone = { motorFaz: kka.getState().motorFaz, presetId: kka.getState().presetId, cables: kka.getState().cables.length };
+    return { idle, afterT6, undone, ok: idle.motorFaz === 1 && idle.running === false && idle.missingPhase === false && afterT6.motorFaz === 3 && undone.motorFaz === 1 && undone.presetId === 't19' && undone.cables > 0 && undoneEnds === t19Ends };
+  });
+  out.solLoopFix = r; // beklenen: ok:true
 }
 
 console.log(JSON.stringify(out, null, 1));

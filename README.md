@@ -44,10 +44,31 @@ Arayüz — koyu ve açık tema, denetçi çubuğu, mobil görünüm:
 | --- | --- |
 | **TEMRİN 4** — İkaz Lambası (S0 × H1) | b1 (S0) durdur butonuyla harici kırmızı lamba (H1) yanar; S0 basılıyken lamba söner. |
 | **TEMRİN 5** — Bastıkça Çalıştırmalı (S1 × K1) | b2 (S1) basılıyken motor çalışır (mühürleme yok); H1 kırmızı = durdu, H2 yeşil = çalışıyor. |
-| **TEMRİN 6** — Mühürlemeli Sürekli Çalıştırma | b2 (S1) ile başlatılır; c1.x3 mühürleme kontağı sürekli çalışmayı sağlar; b1 (S0) ile durur. |
+| **TEMRİN 6** — Mühürlemeli Sürekli Çalıştırma | b2 (S1) ile başlatılır; c1.m1 mühürleme kontağı sürekli çalışmayı sağlar; b1 (S0) ile durur. |
+| **TEMRİN 7** — Kesik ve Sürekli (s.51) | b3 jog basılıyken kesik çalışma; b2 start ile mühürlemeli sürekli çalışma. |
+| **TEMRİN 8** — İki Merkezden Kumanda (s.53) | Durdur butonları seri (b1+b2), başlat butonları paralel (b3+b4); mühürleme ile sürekli çalışma. |
+| **TEMRİN 10** — Devir Yönü, Elektriksel Kilit (s.57) | b2 ileri K1, b3 geri K2; karşılıklı NC kontaklar kilitler. K2'de R↔T yer değiştirir. |
+| **TEMRİN 11** — Devir Yönü, Butonsal Kilit (s.59) | Jog butonları karşı mührü bozar; diğer joga basınca yön anında değişir. |
+| **TEMRİN 13** — Düz Zaman Rölesi (s.63) | b2 başlatır; ZR (d2, düz 10 sn) dolunca motoru durdurur. |
+| **TEMRİN 15** — Sınır Anahtarı (s.67) | İleri/geri çalışmada sınır butonu b4 (+ d1 röle) uç konumu durdurur. |
+| **TEMRİN 16** — Bir Butonla Çalıştır/Durdur (s.69) | Tek buton b2: ilk basış K1→K3 çalıştırır, ikinci basış K2 ile durdurur. |
+| **TEMRİN 19** — Bir Fazlı Motor, Sürekli (s.76) | Ana sargı U, yardımcı sargı V (C+SA iç model), ortak N W'den. Motor anahtarı 1 Fazlı'ya alınır. |
+| **TEMRİN 20** — Bir Fazlı Motor, Yön Değiştirme (s.78) | Yardımcı sargı akım yönü K1/K2 ile değişir: K1 ileri, K2 geri. |
 
-Devreler sekmesinden mini devre şemaları ve adım adım kurulum açıklamalarıyla
-tek tıkla panoya kurulur.
+Devreler sekmesinden adım adım kurulum açıklamalarıyla tek tıkla panoya kurulur.
+Sol paneldeki **Devre Çizimi** kurulu devrenin kumanda (ayrı R) ve güç (R·S·T)
+şemasını çizer; çizimdeki cihaza gelince pano üzerindeki cihaz ile giriş/çıkış
+kabloları vurgulanır. Aynı paneldeki **Motor Tipi** anahtarı motoru
+3 fazlı ↔ 1 fazlı yardımcı sargılı arasında çevirir.
+
+**Bağlantı kuralları:** kumanda ayrı R (sağda Rc) ile beslenir. Üç fazlı
+devrelerde güç R·S·T hattıdır ve termiğin sarı üç ana kutbundan
+(e.m1.b · e.m2.b · e.m3.b) kontaktörün **alt üç NO kontağına**
+(x1←R→U, x2←S→V, x3←T→W) gider; geri yönde R ile T yer değiştirir.
+İstisnalar: TEMRİN 4'te motor gücü yoktur; TEMRİN 19/20'de tek faz R,
+alt NO kutuplara bölünür (U ana sargı, V yardımcı sargı) ve W ortak
+nötr dönüşüdür (W→Mp). Giriş soldadır (.a), çıkış sağdadır (.b);
+buton NC bloğu c1 (giriş) → c2 (çıkış), NO bloğu nc (giriş) → no (çıkış).
 
 ## Öne Çıkanlar
 

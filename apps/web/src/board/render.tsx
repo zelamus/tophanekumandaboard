@@ -231,12 +231,14 @@ export interface CablesApi {
   update: (p: { x: number; y: number }) => void;
 }
 
-function Cables({ cables, sag, focusId, selId, carry, draft, onHover, apiRef }: {
+function Cables({ cables, sag, focusId, selId, carry, draft, onHover, apiRef, devFocus }: {
   cables: Cable[];
   sag: number;
   focusId: string | null;
   selId: string | null;
   carry: Carry | null;
+  /** sol çizimden vurgulanan cihaz öneki — ona dokunan kablolar parlar, kalanı kısılır */
+  devFocus?: string | null;
   /** kablo modunda yeni kablo önizlemesi: seçili soketten imlece */
   draft: { from: string; snap: string | null; color: string; güç: boolean } | null;
   onHover: (id: string | null) => void;
@@ -265,8 +267,8 @@ function Cables({ cables, sag, focusId, selId, carry, draft, onHover, apiRef }: 
 
   /** görünmez vurma kopyası — hover'lı elemanı yeniden mound etmeden
    *  hover'ı sabit tutar (üst kopya görseli taşır, pointer olayı burada) */
-  const ghost = (w: Cable, d: string, sel: boolean): ReactNode => (
-    <g className={'cable ghost' + (sel ? ' sel' : '') + (focusId === w.id ? ' hov' : '')}
+  const ghost = (w: Cable, d: string, sel: boolean, devCls = ''): ReactNode => (
+    <g className={'cable ghost' + devCls + (sel ? ' sel' : '') + (focusId === w.id ? ' hov' : '')}
       onPointerEnter={() => onHover(w.id)}
       onPointerLeave={() => onHover(null)}
       onClick={(e) => {
@@ -285,8 +287,8 @@ function Cables({ cables, sag, focusId, selId, carry, draft, onHover, apiRef }: 
     </g>
   );
 
-  const visual = (w: Cable, d: string, sel: boolean, cls: string): ReactNode => (
-    <g className={'cable ' + cls + (sel ? ' sel' : '') + (focusId === w.id ? ' hov' : '')}>
+  const visual = (w: Cable, d: string, sel: boolean, cls: string, devCls = ''): ReactNode => (
+    <g className={'cable ' + cls + devCls + (sel ? ' sel' : '') + (focusId === w.id ? ' hov' : '')}>
       <path className="cLine" d={d} stroke={shade(w.color, -0.55)} strokeWidth={w.güç ? 8.6 : 6.6} fill="none" strokeLinecap="round" />
       <path className="cCore" d={d} stroke={w.color} strokeWidth={w.güç ? 6.0 : 4.4} fill="none" strokeLinecap="round" />
       {w.güç && <path className="cPwr" d={d} stroke="rgba(255,255,255,0.42)" strokeWidth={1.15} fill="none" strokeLinecap="round" strokeDasharray="8 6" />}
@@ -304,6 +306,8 @@ function Cables({ cables, sag, focusId, selId, carry, draft, onHover, apiRef }: 
   let carryW: Cable | undefined;
   cables.forEach((w) => {
     const ia = counts.get(w.a) ?? 0; counts.set(w.a, ia + 1);
+    const devHit = !!devFocus && (w.a.split('.')[0] === devFocus || w.b.split('.')[0] === devFocus);
+    const devCls = devFocus ? (devHit ? ' devHit' : ' devDim') : '';
     const ib = counts.get(w.b) ?? 0; counts.set(w.b, ib + 1);
     // taşınan kablo ana katmanda ÇİZİLMEZ (uç elde) — üst katmanda imleci
     // imperative izler. İstif sayacı yine de artar: diğer kablolar kaymasın.
@@ -317,11 +321,11 @@ function Cables({ cables, sag, focusId, selId, carry, draft, onHover, apiRef }: 
     const d = cablePath(w.a, w.b, ia, ib, sag);
     const sel = selId === w.id;
     if (focusId && w.id === focusId) {
-      main.push(<Fragment key={`g${w.id}`}>{ghost(w, d, sel)}</Fragment>);
-      top = visual(w, d, sel, 'topCable');
+      main.push(<Fragment key={`g${w.id}`}>{ghost(w, d, sel, devCls)}</Fragment>);
+      top = visual(w, d, sel, 'topCable', devCls);
     } else {
       main.push(
-        <g key={w.id} className={'cable' + (sel ? ' sel' : '')}
+        <g key={w.id} className={'cable' + (sel ? ' sel' : '') + devCls}
           onPointerEnter={() => onHover(w.id)}
           onPointerLeave={() => onHover(null)}
           onClick={(e) => {
@@ -872,6 +876,11 @@ export function Board() {
   const focusCable = st.settings.vurgula ? st.cables.find((c) => c.id === focusSel) : undefined;
   const ringFocus = new Set<string>();
   if (focusCable) { ringFocus.add(focusCable.a); ringFocus.add(focusCable.b); }
+  // sol çizimden cihaz vurgusu: cihazın tüm uçları halka alır (giriş+çıkış kabloları)
+  const devHi = st.highlightDevice;
+  if (devHi) {
+    for (const s of G.TERMINALS) if (s.id.split('.')[0] === devHi) ringFocus.add(s.id);
+  }
   const pwDraft = st.settings.cableType === 'güç' && st.selTerminal !== null;
   const snapId = pwDraft ? snapTgt : null;
 
@@ -1135,6 +1144,7 @@ export function Board() {
         } : null}
         onHover={setHoverId}
         apiRef={cablesApi}
+        devFocus={devHi}
       />
 
       {/* soketler (kabloların ucunu örter) */}
@@ -1150,6 +1160,28 @@ export function Board() {
 
       {/* taslak önizleme artık Cables'ın imperative üst katmanında çizilir
           (pointermove'da render yok — N4) */}
+
+      {/* sol çizim vurgusu: cihaz gövdesi kesikli altın çerçeveyle işaretlenir */}
+      {devHi && DEV_BOUNDS[devHi] && (
+        <rect className="devOutline" {...DEV_BOUNDS[devHi]} pointerEvents="none" />
+      )}
     </svg>
   );
 }
+
+/** Çizim vurgusu için cihaz sınırları (yalnız çerçeve — pano sanatı değişmez) */
+const DEV_BOUNDS: Record<string, { x: number; y: number; width: number; height: number }> = {
+  sup: { x: 398, y: 542, width: 268, height: 112 },
+  e: { x: 398, y: 698, width: 168, height: 348 },
+  b1: { x: 142, y: 697, width: 215, height: 96 },
+  b2: { x: 142, y: 782, width: 215, height: 96 },
+  b3: { x: 142, y: 867, width: 215, height: 96 },
+  b4: { x: 142, y: 952, width: 215, height: 96 },
+  c1: { x: 202, y: 1092, width: 158, height: 400 },
+  c2: { x: 395, y: 1092, width: 158, height: 400 },
+  c3: { x: 588, y: 1092, width: 158, height: 400 },
+  c4: { x: 781, y: 1092, width: 158, height: 400 },
+  d1: { x: 598, y: 902, width: 155, height: 102 },
+  d2: { x: 792, y: 702, width: 168, height: 362 },
+  ext: { x: 1102, y: 418, width: 152, height: 108 },
+};

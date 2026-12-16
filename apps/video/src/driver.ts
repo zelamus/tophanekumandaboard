@@ -144,6 +144,7 @@ export function simulateAt(frame: number): FrameState {
       sources: sources(breakers),
       dtMs: step === 0 ? 0 : 1000 / FPS,
       zr,
+      motorFaz: 3,
       probes: PROBES,
     });
 

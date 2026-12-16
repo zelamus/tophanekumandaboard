@@ -109,13 +109,13 @@ export function MiniT6() {
       <circle cx={81} cy={c} r={2} fill={INK} />
       <path d={`M 81 ${c} V ${c - 20} H 88 M 94 ${c - 20} H 100 M 88 ${c - 20} L 94 ${c - 28}`} stroke={INK} strokeWidth={1.4} fill="none" />
       <path d={`M 100 ${c - 20} V ${c} H 96`} stroke={INK} strokeWidth={1.4} fill="none" />
-      <text x={100} y={c - 32} textAnchor="middle" fontSize={6.5} fill={INK} fontFamily="system-ui">K1 NO (c1.x3)</text>
+      <text x={100} y={c - 32} textAnchor="middle" fontSize={6.5} fill={INK} fontFamily="system-ui">K1 NO (c1.m1)</text>
       <path d={`M 96 ${c} H 106`} stroke={INK} strokeWidth={1.6} />
       <rect x={106} y={c - 8} width={16} height={16} fill="none" stroke={INK} strokeWidth={1.5} />
       <text x={114} y={c + 26} textAnchor="middle" fontSize={7} fill={INK} fontFamily="system-ui">K1</text>
       <path d={`M 122 ${c} H 158`} stroke={INK} strokeWidth={1.6} />
       <text x={12} y={64} fontSize={7} fill={INK} fontFamily="system-ui">H1: e.tc.b → K1 NC (c1.k1) → Harici Kırmızı</text>
-      <text x={12} y={76} fontSize={7} fill={INK} fontFamily="system-ui">H2: e.tc.b → K1 NO (c1.x2) → Harici Yeşil</text>
+      <text x={12} y={76} fontSize={7} fill={INK} fontFamily="system-ui">H2: e.tc.b → K1 NO (c1.m2) → Harici Yeşil</text>
       {[0, 1, 2].map((i) => {
         const y = 88 + i * 9;
         const names = ['R', 'S', 'T'];
@@ -159,7 +159,10 @@ export function PresetPanel() {
       v: 2,
       cables: presetCables(p),
       breakers: { motor: true, control: true },
-      zr: getState().zr,
+      // Temrin kendi ZR/motor tipini getirirse kurulum onu uygular (TEMRİN 13/19/20)
+      zr: p.zr ? { delayMs: p.zr.delayMs, mode: p.zr.mode } : getState().zr,
+      motorFaz: p.motorFaz ?? 3,
+      presetId: p.id,
       termikArmed: true,
     });
   };
