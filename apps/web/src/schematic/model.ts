@@ -1,0 +1,459 @@
+// Canlı devre şeması türetme — kablolardan (VE pano içi F3 kenarlarından)
+// IEC/ANSI şema modeli çıkarır. Hiçbir hazır devre bilgisi (preset id vb.)
+// kullanılmaz: kablo eklenip çıkarılınca model anında değişir.
+//
+// Semboller ve isimlendirme: MEB "Kumanda ve Kontrol Atölyesi 10"
+//   Görsel 1.32 (s.37–39) sembol tablosu, Tablo 1.9 (s.41) isimlendirme,
+//   §1.3 çizim kuralları (s.41–42), Görsel 1.42/1.44 (IEC) + 1.43/1.45 (ANSI).
+
+export interface WireLike { a: string; b: string; color?: string }
+
+export type ElKind =
+  | 'fuseControl' | 'fusePower'
+  | 'thermalNC'
+  | 'buttonNC' | 'buttonNO'
+  | 'coil'
+  | 'contactNO' | 'contactNC'
+  | 'timerNO' | 'timerNC'
+  | 'lamp' | 'heater' | 'powerPole';
+
+export interface SchEl {
+  kind: ElKind;
+  /** cihaz: c1..c4, d1, d2, b1..b4, e, ext */
+  device: string;
+  /** benzersiz anahtar: c1.x3, b2.no, e.tc, ext.fazR ... */
+  key: string;
+  t1: string;
+  t2: string;
+  refIec: string;
+  refAnsi: string;
+  /** IEC uç numaraları (üst-alt): '13-14', 'A1-A2', '95-96' ... */
+  numIec?: string;
+  /** lamba rengi (tr): kırmızı | yeşil | sarı */
+  color?: string;
+  /** zaman kontağı etiketi (ANSI): TO | TC */
+  timerTag?: 'TO' | 'TC';
+  /** pano içi sanal eleman (F1 kumanda kesicisi, F3 motor kesici kutupları) */
+  virtual?: boolean;
+}
+
+export interface Parallel {
+  /** branch.els içindeki atlanan eleman aralığı [from..to] (dahili) */
+  from: number;
+  to: number;
+  els: SchEl[];
+}
+
+export interface Branch {
+  els: SchEl[];
+  /** Kolonun ana kolun kaçıncı elemanından sonra bağlandığı (0 = faz hattı) */
+  tapAfter: number;
+  parallels: Parallel[];
+  isMain: boolean;
+}
+
+export interface PowerCol {
+  phase: 'R' | 'S' | 'T' | '';
+  motorTerm: 'U' | 'V' | 'W';
+  els: SchEl[];
+  direct: boolean;
+  unresolved: boolean;
+}
+
+export interface Schematic {
+  controlPhaseTerm: string | null;
+  controlNeutralTerm: string | null;
+  branches: Branch[];
+  power: PowerCol[];
+  motor: boolean;
+  unresolved: SchEl[];
+  elementCount: number;
+}
+
+/* ---------------- yardımcılar ---------------- */
+
+const cabledPhase = (w: WireLike[]) => {
+  const s = new Set<string>();
+  for (const x of w) { s.add(x.a); s.add(x.b); }
+  return s;
+};
+
+class UnionFind {
+  private p = new Map<string, string>();
+  private root(x: string): string {
+    let r = x;
+    while ((this.p.get(r) ?? r) !== r) r = this.p.get(r) as string;
+    let c = x;
+    while ((this.p.get(c) ?? c) !== r) { const n = this.p.get(c) as string; this.p.set(c, r); c = n; }
+    return r;
+  }
+  union(a: string, b: string) {
+    const ra = this.root(a), rb = this.root(b);
+    if (ra !== rb) this.p.set(ra, rb);
+  }
+  net(t: string): string { return this.root(t); }
+}
+
+/* ---------------- eleman kataloğu ---------------- */
+
+function catalogue(cabled: Set<string>, zrMode: 'düz' | 'ters'): SchEl[] {
+  const els: SchEl[] = [];
+  const both = (a: string, b: string) => cabled.has(a) && cabled.has(b);
+  const add = (e: SchEl) => els.push(e);
+
+  // kontaktörler c1..c4 — IEC K1..K4, ANSI M (Tablo 1.9; Görsel 1.42/1.44)
+  for (let n = 1; n <= 4; n++) {
+    const c = `c${n}`;
+    if (both(`${c}.a1`, `${c}.a2`))
+      add({ kind: 'coil', device: c, key: `${c}.coil`, t1: `${c}.a1`, t2: `${c}.a2`, refIec: `K${n}`, refAnsi: 'M', numIec: 'A1-A2' });
+    // Pano sözleşmesi (geometry.ts): güç yolu kontaktör ALT ÜÇ NO x1/x2/x3;
+    // üst m1/m2 NO'lar kumandada (mühürleme/lamba) kullanılır.
+    const poles: [string, string][] = [['x1', '1-2'], ['x2', '3-4'], ['x3', '5-6']];
+    for (const [p, num] of poles)
+      if (both(`${c}.${p}.a`, `${c}.${p}.b`))
+        add({ kind: 'powerPole', device: c, key: `${c}.${p}`, t1: `${c}.${p}.a`, t2: `${c}.${p}.b`, refIec: `K${n}`, refAnsi: 'M', numIec: num });
+    const auxNO: [string, string][] = [['m1', '13-14'], ['m2', '43-44']];
+    for (const [p, num] of auxNO)
+      if (both(`${c}.${p}.a`, `${c}.${p}.b`))
+        add({ kind: 'contactNO', device: c, key: `${c}.${p}`, t1: `${c}.${p}.a`, t2: `${c}.${p}.b`, refIec: `K${n}`, refAnsi: 'M', numIec: num });
+    const ncAux: [string, string][] = [['k1', '21-22'], ['k2', '31-32']];
+    for (const [p, num] of ncAux)
+      if (both(`${c}.${p}.a`, `${c}.${p}.b`))
+        add({ kind: 'contactNC', device: c, key: `${c}.${p}`, t1: `${c}.${p}.a`, t2: `${c}.${p}.b`, refIec: `K${n}`, refAnsi: 'M', numIec: num });
+    void 0;
+  }
+
+  // d1 takma röle — IEC yardımcı kontaktör K5, ANSI A (Tablo 1.9 satır 2)
+  if (both('d1.a1', 'd1.a2'))
+    add({ kind: 'coil', device: 'd1', key: 'd1.coil', t1: 'd1.a1', t2: 'd1.a2', refIec: 'K5', refAnsi: 'A', numIec: 'A1-A2' });
+  if (both('d1.com', 'd1.nc'))
+    add({ kind: 'contactNC', device: 'd1', key: 'd1.nc', t1: 'd1.com', t2: 'd1.nc', refIec: 'K5', refAnsi: 'A', numIec: '11-12' });
+  if (both('d1.com', 'd1.no'))
+    add({ kind: 'contactNO', device: 'd1', key: 'd1.no', t1: 'd1.com', t2: 'd1.no', refIec: 'K5', refAnsi: 'A', numIec: '13-14' });
+
+  // d2 zaman rölesi ZR — IEC TR, ANSI TR (Görsel 1.32)
+  if (both('d2.a1', 'd2.a2'))
+    add({ kind: 'coil', device: 'd2', key: 'd2.coil', t1: 'd2.a1', t2: 'd2.a2', refIec: 'TR', refAnsi: 'TR', numIec: 'A1-A2' });
+  const tNormal: 'TO' | 'TC' = zrMode === 'düz' ? 'TO' : 'TC'; // NC kontağı etiketi
+  const tDelay: 'TO' | 'TC' = zrMode === 'düz' ? 'TC' : 'TO';  // NO kontağı etiketi
+  const timerPairs: [string, string, string, ElKind, string][] = [
+    ['timerNO', 'd2.no.a', 'd2.no.b', 'timerNO', '13-14'],
+    ['d2.c1', 'd2.c1.com', 'd2.c1.nc', 'timerNC', '11-12'],
+    ['d2.c1n', 'd2.c1.com', 'd2.c1.no', 'timerNO', '13-14'],
+    ['d2.c2', 'd2.c2.com', 'd2.c2.nc', 'timerNC', '11-12'],
+    ['d2.c2n', 'd2.c2.com', 'd2.c2.no', 'timerNO', '13-14'],
+  ];
+  for (const [key, t1, t2, kind, num] of timerPairs)
+    if (both(t1, t2))
+      add({ kind, device: 'd2', key, t1, t2, refIec: 'TR', refAnsi: 'TR', numIec: num, timerTag: kind === 'timerNC' ? tNormal : tDelay });
+
+  // butonlar b1..b4 — IEC S0..S3 (NC 1-2, NO 3-4), ANSI b1..b4
+  for (let n = 1; n <= 4; n++) {
+    const b = `b${n}`;
+    const refIec = `S${n - 1}`;
+    // NC bloğu: giriş c1, çıkış c2 → pano içi köprü c1↔nc↔c2 (sim: c1-nc kapalı).
+    // İki terminal çifti de kataloglanır; yol bulucu kablolu olanı seçer.
+    if (both(`${b}.c1`, `${b}.nc`))
+      add({ kind: 'buttonNC', device: b, key: `${b}.nc1`, t1: `${b}.c1`, t2: `${b}.nc`, refIec, refAnsi: b, numIec: '1-2' });
+    if (both(`${b}.c2`, `${b}.nc`))
+      add({ kind: 'buttonNC', device: b, key: `${b}.nc2`, t1: `${b}.c2`, t2: `${b}.nc`, refIec, refAnsi: b, numIec: '1-2' });
+    // Pano içi NC köprüsü: c1↔c2 sürekli uç (sim c1-nc kapalı iken c2 de
+    // zincire girer). Yalnız c1 ve c2 kabloluysa eklenir; nc terminali
+    // kablosuz da olabilir (T4 kablosu: Rc→c1, c2→lamba, nc boşta).
+    if (cabled.has(`${b}.c1`) && cabled.has(`${b}.c2`))
+      add({ kind: 'buttonNC', device: b, key: `${b}.nc12`, t1: `${b}.c1`, t2: `${b}.c2`, refIec, refAnsi: b, numIec: '1-2' });
+    if (both(`${b}.c1`, `${b}.no`))
+      add({ kind: 'buttonNO', device: b, key: `${b}.no1`, t1: `${b}.c1`, t2: `${b}.no`, refIec, refAnsi: b, numIec: '3-4' });
+    // c2 ortaklı NO her zaman eklenir; yol bulucu kablolu olanı seçer
+    // (c1 kablosuzken c2-no gerçek kontak olur — S3 inceleme bulgusu).
+    if (both(`${b}.c2`, `${b}.no`))
+      add({ kind: 'buttonNO', device: b, key: `${b}.no2`, t1: `${b}.c2`, t2: `${b}.no`, refIec, refAnsi: b, numIec: '3-4' });
+    // NO giriş bloğu: upstream kablo stili e.tc.b → b2.nc (giriş) + b2.no
+    // (çıkış); sim c1-no kenarı nc terminaline bağlanır. nc↔no köprüsü:
+    if (cabled.has(`${b}.nc`) && cabled.has(`${b}.no`))
+      add({ kind: 'buttonNO', device: b, key: `${b}.no12`, t1: `${b}.nc`, t2: `${b}.no`, refIec, refAnsi: b, numIec: '3-4' });
+  }
+
+  // termik röle e — yardımcı kontak 95-96 NC (IEC F4 / ANSI OL), ana kutuplar
+  if (both('e.tc.a', 'e.tc.b'))
+    add({ kind: 'thermalNC', device: 'e', key: 'e.tc', t1: 'e.tc.a', t2: 'e.tc.b', refIec: 'F4', refAnsi: 'OL', numIec: '95-96' });
+  if (both('e.tn.a', 'e.tn.b'))
+    add({ kind: 'thermalNC', device: 'e', key: 'e.tn', t1: 'e.tn.a', t2: 'e.tn.b', refIec: 'F4', refAnsi: 'OL' });
+  for (const m of ['m1', 'm2', 'm3'])
+    if (cabled.has(`e.${m}.a`) || cabled.has(`e.${m}.b`))
+      add({ kind: 'heater', device: 'e', key: `e.${m}`, t1: `e.${m}.a`, t2: `e.${m}.b`, refIec: 'F4', refAnsi: 'OL' });
+
+  // harici sinyal lambaları — IEC H1 kırmızı / H2 yeşil / H3 sarı; ANSI K / Y / S
+  const lamps: [string, string, string, string][] = [
+    ['ext.fazR', 'kırmızı', 'H1', 'K'],
+    ['ext.fazG', 'yeşil', 'H2', 'Y'],
+    ['ext.fazY', 'sarı', 'H3', 'S'],
+  ];
+  for (const [faz, color, refIec, refAnsi] of lamps)
+    if (cabled.has(faz))
+      add({ kind: 'lamp', device: 'ext', key: faz, t1: faz, t2: 'ext.gnd', refIec, refAnsi, numIec: 'x1-x2', color });
+
+  // F3 motor kesicisi kutupları (pano içi kenar: R→e.m1.a ...) — Görsel 1.42 F3
+  const f3: [string, string][] = [['sup.R', 'e.m1.a'], ['sup.S', 'e.m2.a'], ['sup.T', 'e.m3.a']];
+  for (const [t1, t2] of f3)
+    add({ kind: 'fusePower', device: 'F3', key: `F3.${t1}`, t1, t2, refIec: 'F3', refAnsi: 'e2', numIec: '1-2', virtual: true });
+
+  return els;
+}
+
+/* ---------------- yol bulma (Dijkstra-benzeri gevşetme) ---------------- */
+
+interface PathState { els: SchEl[]; cost: number; hasCoil: boolean; tapAfter: number }
+
+const elCost = (e: SchEl) =>
+  e.kind === 'lamp' ? 5
+  : e.kind.startsWith('contact') || e.kind.startsWith('timer') ? 3
+  : e.kind === 'buttonNO' || e.kind === 'buttonNC' || e.kind === 'thermalNC' ? 1.5
+  : e.kind === 'coil' ? 0
+  : 1;
+
+const endsCoil = (a: PathState) => a.els.length > 0 && a.els[a.els.length - 1].kind === 'coil';
+
+const better = (a: PathState, b: PathState) => {
+  // ana kol: bobinle BITEN yol (kitap: faz → ... → bobin → N);
+  // sonra bobinli yol; sonra en çok eleman; sonra en düşük maliyet.
+  const ka = [endsCoil(a) ? 0 : 1, a.hasCoil ? 0 : 1, -a.els.length, a.cost, a.tapAfter];
+  const kb = [endsCoil(b) ? 0 : 1, b.hasCoil ? 0 : 1, -b.els.length, b.cost, b.tapAfter];
+  for (let i = 0; i < 5; i++) if (ka[i] !== kb[i]) return ka[i] < kb[i];
+  return false;
+};
+
+const seriesRank = (e: SchEl) =>
+  e.kind === 'fuseControl' ? 0
+  : e.kind === 'thermalNC' ? 1
+  : e.kind === 'buttonNC' ? 2
+  : e.kind === 'buttonNO' ? 3
+  : e.kind.startsWith('timer') ? 3.5
+  : e.kind.startsWith('contact') ? 4
+  : e.kind === 'coil' ? 6
+  : e.kind === 'lamp' ? 7
+  : 5;
+
+// Karşılıklı dışlama: aynı cihazın aynı ortak ucu paylaşan yardımcı kontakları
+// (ör. c1.k1 NC ile c1.x2 NO) aynı yolda olamaz. Yılan yolu kombinasyonlarını eler.
+const conflict = (a: SchEl, b: SchEl) => {
+  if (a.device !== b.device || a.key === b.key) return a.key === b.key && a.device === b.device;
+  const share = a.t1 === b.t1 || a.t1 === b.t2 || a.t2 === b.t1 || a.t2 === b.t2;
+  if (!share) return false;
+  const c = (e: SchEl) => e.kind.startsWith('contact') || e.kind.startsWith('timer') || e.kind.startsWith('button');
+  return c(a) && c(b);
+};
+
+/** Kaynak kümelerinden hedef nete en iyi yolu bulur (eleman tekrarı yok). */
+function bestPath(
+  adj: Map<string, { el: SchEl; to: string }[]>,
+  sources: { net: string; tapAfter: number }[],
+  target: string,
+  blockedNets: Set<string>,
+  netOf: (t: string) => string = (t) => t,
+): PathState | null {
+  const best = new Map<string, PathState>();
+  for (const s of sources) {
+    const cur = best.get(s.net);
+    const cand: PathState = { els: [], cost: 0, hasCoil: false, tapAfter: s.tapAfter };
+    if (!cur || better(cand, cur)) best.set(s.net, cand);
+  }
+  for (let round = 0; round < 60; round++) {
+    let changed = false;
+    for (const [net, st] of [...best.entries()]) {
+      for (const { el, to } of adj.get(net) ?? []) {
+        if (st.els.some((x) => x.key === el.key)) continue;
+        if (st.els.some((x) => conflict(x, el))) continue;
+        // hedef dışında tekrar ziyaret: yılan yolu (N'e gidip L'e dönme) yasağı
+        if (to !== target && st.els.some((x) => netOf(x.t1) === to || netOf(x.t2) === to)) continue;
+        if (blockedNets.has(to) && to !== target) continue;
+        const cand: PathState = {
+          els: [...st.els, el],
+          cost: st.cost + elCost(el),
+          hasCoil: st.hasCoil || el.kind === 'coil',
+          tapAfter: st.tapAfter,
+        };
+        const cur = best.get(to);
+        if (!cur || better(cand, cur)) { best.set(to, cand); changed = true; }
+      }
+    }
+    if (!changed) break;
+  }
+  return best.get(target) ?? null;
+}
+
+/* ---------------- türetme ---------------- */
+
+export function deriveSchematic(wires: WireLike[], opts?: { zrMode?: 'düz' | 'ters' }): Schematic {
+  const cabled = cabledPhase(wires);
+  const uf = new UnionFind();
+  for (const w of wires) uf.union(w.a, w.b);
+  const net = (t: string) => uf.net(t);
+
+  const cat = catalogue(cabled, opts?.zrMode ?? 'düz');
+  const used = new Set<string>();
+  const markUsed = (els: SchEl[]) => els.forEach((e) => used.add(e.key));
+
+  const isControl = (e: SchEl) => e.kind !== 'powerPole' && e.kind !== 'heater' && e.kind !== 'fusePower';
+  const isPower = (e: SchEl) => e.kind === 'powerPole' || e.kind === 'heater' || e.kind === 'fusePower';
+
+  const buildAdj = (filter: (e: SchEl) => boolean) => {
+    const adj = new Map<string, { el: SchEl; to: string }[]>();
+    for (const e of cat) {
+      if (!filter(e) || used.has(e.key)) continue;
+      const n1 = net(e.t1), n2 = net(e.t2);
+      if (n1 === n2) continue;
+      if (!adj.has(n1)) adj.set(n1, []);
+      if (!adj.has(n2)) adj.set(n2, []);
+      adj.get(n1)!.push({ el: e, to: n2 });
+      adj.get(n2)!.push({ el: e, to: n1 });
+    }
+    return adj;
+  };
+
+  /* --- kumanda tarafı --- */
+  const phaseTerm = cabled.has('sup.Rc') ? 'sup.Rc' : cabled.has('sup.X') ? 'sup.X' : null;
+  const neutralTerm = phaseTerm === 'sup.X' ? 'sup.X2' : 'sup.Mp';
+  const branches: Branch[] = [];
+  const mainNets: string[] = [];
+
+  if (phaseTerm && cabled.has(neutralTerm)) {
+    const Lnet = net(phaseTerm), Nnet = net(neutralTerm);
+    const adj = buildAdj(isControl);
+    const main = bestPath(adj, [{ net: Lnet, tapAfter: 0 }], Nnet, new Set(), net);
+    if (main && main.els.length > 0) {
+      markUsed(main.els);
+      const br: Branch = { els: main.els, tapAfter: 0, parallels: [], isMain: true };
+      branches.push(br); // ana kol listeye girer (sıralama bunu varsayar)
+      let cur = Lnet;
+      mainNets.push(cur);
+      for (const e of br.els) { cur = net(e.t1) === cur ? net(e.t2) : net(e.t1); mainNets.push(cur); }
+
+      const attachParallels = (bEls: SchEl[], nets: string[]) => {
+        const pars: Parallel[] = [];
+        // tek elemanlı köprüler (mühürleme gibi) — nötre ulaşan yol paralel
+        // DEĞİL, ayrı bir koldur; o yüzden j son düğüm (N) olamaz.
+        for (const e of cat) {
+          if (!isControl(e) || used.has(e.key) || e.kind === 'lamp') continue;
+          const n1 = net(e.t1), n2 = net(e.t2);
+          const i = nets.indexOf(n1), j = nets.indexOf(n2);
+          if (i < 0 || j < 0 || i === j) continue;
+          if (i === nets.length - 1 || j === nets.length - 1) continue;
+          const [from, to] = i < j ? [i, j - 1] : [j, i - 1];
+          pars.push({ from, to, els: [e] });
+          used.add(e.key);
+        }
+        // iki-üç elemanlı alt yollar (yalnız ana kol için, iç düğümler ana kol dışı)
+        for (let i = 0; i < nets.length - 2; i++) {
+          for (let j = i + 2; j < Math.min(i + 4, nets.length - 1); j++) {
+            const adj2 = buildAdj(isControl);
+            const blocked = new Set(nets.filter((n, k) => k !== i && k !== j));
+            const p = bestPath(adj2, [{ net: nets[i], tapAfter: 0 }], nets[j], blocked, net);
+            if (p && p.els.length >= 2 && p.els.length <= 3 && !p.els.some((e) => e.kind === 'lamp') && !p.els.some((e) => pars.some((q) => q.els.includes(e)))) {
+              pars.push({ from: i, to: j - 1, els: p.els });
+              markUsed(p.els);
+            }
+          }
+        }
+        return pars;
+      };
+      br.parallels = attachParallels(br.els, mainNets);
+
+      // ek kollar: ana kol düğümlerinden (ya da faz hattından) nötre
+      for (let guard = 0; guard < 10; guard++) {
+        const adj2 = buildAdj(isControl);
+        const sources = mainNets.slice(0, -1).map((n, idx) => ({ net: n, tapAfter: idx }));
+        const blocked = new Set<string>();
+        const p = bestPath(adj2, sources, Nnet, blocked, net);
+        if (!p || p.els.length === 0) break;
+        markUsed(p.els);
+        const b2: Branch = { els: p.els, tapAfter: p.tapAfter, parallels: [], isMain: false };
+        // bu kolun kendi paralelleri (iç düğüm listesi)
+        const nets2: string[] = [];
+        let cn = sources.find((s) => s.net === (mainNets[p.tapAfter] ?? ''))?.net ?? Lnet;
+        nets2.push(cn);
+        for (const e of p.els) { cn = net(e.t1) === cn ? net(e.t2) : net(e.t1); nets2.push(cn); }
+        b2.parallels = attachParallels(b2.els, nets2);
+        branches.push(b2);
+      }
+
+      // ana kol = bobinli kol (kitap: kumanda kolu önde). Yol araması lamba
+      // kolunu ana seçtiyse bobinli kolu ana yap (T6 durumu).
+      {
+        const coilBranch = branches.find((b) => b.els.some((e) => e.kind === 'coil'));
+        const curMain = branches.find((b) => b.isMain);
+        if (coilBranch && curMain && !curMain.els.some((e) => e.kind === 'coil') && coilBranch !== curMain) {
+          curMain.isMain = false;
+          coilBranch.isMain = true;
+          // tapAfter: eski ana kol (lamba) artık faz hattından bağlanır
+          curMain.tapAfter = 0;
+        }
+      }
+
+      // sıralama: ana kol, bobinli kollar, lamba kolları (kırmızı→yeşil→sarı)
+      const lampRank = (b: Branch) => {
+        const l = b.els.find((e) => e.kind === 'lamp');
+        return l ? (l.color === 'kırmızı' ? 0 : l.color === 'yeşil' ? 1 : 2) : 3;
+      };
+      branches.sort((a, b) =>
+        Number(b.isMain) - Number(a.isMain) ||
+        Number(b.els.some((e) => e.kind === 'coil')) - Number(a.els.some((e) => e.kind === 'coil')) ||
+        lampRank(a) - lampRank(b) ||
+        a.tapAfter - b.tapAfter);
+
+      // F1 kumanda kesicisi ana kolun başına (Rc pano içi F1 çıkışından beslenir)
+      if (phaseTerm === 'sup.Rc') {
+        const mb = branches.find((b) => b.isMain);
+        if (mb) {
+          mb.els.unshift({ kind: 'fuseControl', device: 'F1', key: 'F1.ctrl', t1: 'sup.Rc', t2: 'sup.Rc', refIec: 'F1', refAnsi: 'e1', numIec: '1-2', virtual: true });
+          for (const pr of mb.parallels) { pr.from++; pr.to++; }
+          for (const b of branches) if (!b.isMain) b.tapAfter++;
+        }
+      }
+    }
+  }
+
+  /* --- güç tarafı --- */
+  const power: PowerCol[] = [];
+  const phaseOf: Record<string, PowerCol['phase']> = { 'sup.R': 'R', 'sup.S': 'S', 'sup.T': 'T' };
+  for (const mt of ['U', 'V', 'W'] as const) {
+    if (!cabled.has(`sup.${mt}`)) continue;
+    const target = net(`sup.${mt}`);
+    let col: PowerCol | null = null;
+    for (const sTerm of ['sup.R', 'sup.S', 'sup.T']) {
+      if (net(sTerm) === target) { col = { phase: phaseOf[sTerm], motorTerm: mt, els: [], direct: true, unresolved: false }; break; }
+    }
+    if (!col) {
+      const adj = buildAdj(isPower);
+      const sources = ['sup.R', 'sup.S', 'sup.T'].map((s) => ({ net: net(s), tapAfter: ['sup.R', 'sup.S', 'sup.T'].indexOf(s) }));
+      const p = sources.length ? bestPath(adj, sources, target, new Set(), net) : null;
+      if (p && p.els.length > 0) {
+        // Kitap sırası: sigorta → kontaktör kutupları → termik → motor
+        // (teller pano üzerinde ters sırada olsa da seri elemanlar aynıdır)
+        const rank = (e: SchEl) => e.kind === 'fusePower' ? 0 : e.kind === 'powerPole' ? 1 : 2;
+        const els = [...p.els].sort((a, b) => rank(a) - rank(b));
+        const srcPhase = (['R', 'S', 'T'] as const)[p.tapAfter] ?? '';
+        col = { phase: srcPhase, motorTerm: mt, els, direct: false, unresolved: false };
+        markUsed(p.els);
+      } else {
+        col = { phase: '', motorTerm: mt, els: [], direct: false, unresolved: true };
+      }
+    }
+    power.push(col);
+  }
+
+  const unresolved = cat.filter((e) => !e.virtual && !used.has(e.key));
+  // paralel elemanlar da used işaretli; ikinci kez sayma (inceleme S5).
+  const elementCount = cat.filter((e) => !e.virtual && used.has(e.key)).length
+    + (branches.some((b) => b.els[0]?.kind === 'fuseControl') ? 1 : 0);
+
+  return {
+    controlPhaseTerm: phaseTerm,
+    controlNeutralTerm: cabled.has(neutralTerm) ? neutralTerm : null,
+    branches,
+    power,
+    motor: power.length > 0,
+    unresolved,
+    elementCount,
+  };
+}

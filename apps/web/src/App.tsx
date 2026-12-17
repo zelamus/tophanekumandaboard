@@ -6,7 +6,7 @@ import { A, useStore, resolveTheme, applyTheme } from './store';
 import { sfx } from './audio/sfx';
 import { Header } from './ui/Header';
 import { Sidebar } from './ui/Sidebar';
-import { CircuitPanel } from './ui/CircuitPanel';
+import { LiveSchematic } from './schematic/LiveSchematic';
 import { StatusBar } from './ui/StatusBar';
 import { MobileActionBar } from './ui/MobileActionBar';
 import { CanvasOverlay } from './ui/CanvasOverlay';
@@ -23,41 +23,8 @@ export function App() {
       return true;
     }
   });
-  // Devre çizimi masaüstünde kalıcı kenetlidir; circuitDismissed yalnız ≤640
-  // kaplama modunda paneli gizler (masaüstünde etkisizdir; CSS sürer).
-  // Küçük ekranda ilk yük pano görünür başlar; panel "Çizim" kenar sekmesiyle açılır.
-  const [circuitDismissed, setCircuitDismissed] = useState(() => {
-    try {
-      return window.matchMedia('(max-width: 640px)').matches;
-    } catch {
-      return false;
-    }
-  });
-  const dismissCircuit = () => {
-    setCircuitDismissed(true);
-    A.setHighlightDevice(null);
-    // ≤640 kaplama kapanınca odak kenar sekmesine döner (odak gövdeye düşmesin)
-    if (window.innerWidth <= 640) {
-      window.requestAnimationFrame(() => {
-        document.querySelector<HTMLElement>('.circuitEdgeTab')?.focus();
-      });
-    }
-  };
-
-  const prevW = useRef(typeof window !== 'undefined' ? window.innerWidth : 0);
-
-  // Genişlik ≤640'a girerken denetçi açık + çizim kaplama görünürse çizimi kapat.
-  // ≤640'tan çıkışta otomatik yeniden açma yok (kapatılmış durum sürer; üstü CSS sürer).
-  useEffect(() => {
-    const onResize = () => {
-      const w = window.innerWidth;
-      const prev = prevW.current;
-      prevW.current = w;
-      if (prev > 640 && w <= 640 && sidebarOpen && !circuitDismissed) dismissCircuit();
-    };
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, [sidebarOpen, circuitDismissed]);
+  // Canlı şema paneli (LiveSchematic) kalıcıdır — menü değil, panonun solu.
+  // Dar ekranda CSS ile üst banta döner; kapatma durumu yok.
 
   // Mobil çekmece odak yönetimi (R5 DeepSeek #8): açılışta etkin sekme odağı alır
   useEffect(() => {
@@ -94,11 +61,6 @@ export function App() {
       const isInput = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
 
       if (e.key === 'Escape') {
-        // ≤640 kaplama çizim açıksa önce o kapansın; seçim iptali ikinci Escape'te (R3 öneri)
-        if (!circuitDismissed && window.innerWidth <= 640) {
-          dismissCircuit();
-          return;
-        }
         if (sidebarOpen && window.innerWidth <= 1024) {
           setSidebarOpen(false);
           // Klavyeyle kapanışta odağı açan düğmeye iade et (R5 DeepSeek #8)
@@ -117,7 +79,6 @@ export function App() {
         e.preventDefault();
         const next = !sidebarOpen;
         setSidebarOpen(next);
-        if (next && window.innerWidth <= 640) dismissCircuit();
         return;
       }
 
@@ -146,8 +107,8 @@ export function App() {
 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-    // sidebarOpen/circuitDismissed bağlaçta: Escape'in mobil çekmeceleri kapatması güncel durumu okur
-  }, [st.selCable, sidebarOpen, circuitDismissed]);
+    // sidebarOpen bağlaçta: Escape'in mobil çekmeceleri kapatması güncel durumu okur
+  }, [st.selCable, sidebarOpen]);
 
   // Ses Sentezi Olayları (kontaktör, röle, motor döngüsü, termik atma, kısa devre)
   const prevSim = useRef<SimOutput | null>(null);
@@ -170,53 +131,23 @@ export function App() {
     if (prev.shorts.length === 0 && sim.shorts.length > 0) sfx.short();
   }, [st.sim, st.settings.sfx.on, st.settings.sfx.vol]);
 
-  // ≤640'ta iki kaplama birlikte açık kalmasın: denetçi açılınca çizim kapanır,
-  // çizim kenar sekmesinden açılınca denetçi kapanır.
   const onToggleSidebar = () => {
     const next = !sidebarOpen;
     setSidebarOpen(next);
-    if (next && window.innerWidth <= 640) dismissCircuit();
-  };
-  const onOpenCircuit = () => {
-    setCircuitDismissed(false);
-    if (window.innerWidth <= 640) setSidebarOpen(false);
-    // Kenar sekmesi kapanınca odak panel kapat düğmesine geçer (yalnız ≤640 görünür)
-    if (window.innerWidth <= 640) {
-      window.requestAnimationFrame(() => {
-        document.querySelector<HTMLElement>('#circuit-panel .circuitClose')?.focus();
-      });
-    }
   };
 
   return (
     // sidebarOpen sınıfı masaüstü katlamayı sürer; ölü dark/light sınıfı kaldırıldı (R2 GLM #12)
-    <div className={`appContainer ${sidebarOpen ? 'sidebarOpen' : 'sidebarClosed'}${circuitDismissed ? ' circuitDismissed' : ''}`}>
+    <div className={`appContainer ${sidebarOpen ? 'sidebarOpen' : 'sidebarClosed'}`}>
       {/* 1. Üst Apple macOS Navigasyon Çubuğu */}
       <Header
         sidebarOpen={sidebarOpen}
         onToggleSidebar={onToggleSidebar}
       />
 
-      {/* 2. Ana Çalışma Alanı: Devre Çizimi (sol, kalıcı) + Pano + Denetçi Çubuğu */}
+      {/* 2. Ana Çalışma Alanı: Canlı Şema (sol, türetilmiş) + Pano + Denetçi Çubuğu (sağ) */}
       <div className="appBody">
-        {/* Sol: Devre Çizimi paneli — çalışma alanında kalıcı kenetli (ayrı menü yok).
-            IEC dikey sütun çizimi; ≤640 kaplamada kapat düğmesi panelin kendi X'idir. */}
-        <CircuitPanel onClose={dismissCircuit} />
-
-        {/* ≤640 gizliyken sol kenar sekmesi yeniden açar (kapatma panelin kendi X'i) */}
-        {circuitDismissed && (
-          <button
-            type="button"
-            className="circuitEdgeTab"
-            aria-label="Devre çizimini aç"
-            aria-expanded={false}
-            aria-controls="circuit-panel"
-            onClick={onOpenCircuit}
-          >
-            Çizim
-          </button>
-        )}
-
+        <LiveSchematic />
         <main className="boardZone" role="main" aria-label="Eğitim Panosu">
           {/* Pano SVG Katmanı (Birebir dokunulmaz!) */}
           <Board />
