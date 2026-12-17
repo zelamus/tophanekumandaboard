@@ -9,10 +9,10 @@ import { deriveSchematic } from '../schematic/model';
 
 // Önizleme: preset kablolarından canlı türetme ile çizilir (statik değil).
 function PresetPreview({ p }: { p: Preset }) {
-  const sch = deriveSchematic(presetCables(p), { zrMode: 'düz' });
+  const sch = deriveSchematic(presetCables(p), { zrMode: p.zr?.mode ?? 'düz' });
   return (
     <div className="schematicFrame">
-      <SchematicDrawing sch={sch} norm="IEC" />
+      <SchematicDrawing sch={sch} norm="IEC" motorFaz={p.motorFaz ?? 3} />
     </div>
   );
 }

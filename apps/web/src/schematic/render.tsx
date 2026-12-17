@@ -244,7 +244,7 @@ function ansiPowerGlyph(el: SchEl, x: number, yTop: number, yBot: number): React
       </g>;
     case 'powerPole':
       return <g key={el.key}>
-        <path d={`M ${x} ${yTop} V ${yBot}`} stroke={INK} strokeWidth={W2} fill="none" />
+        <path d={`M ${x} ${yTop} V ${mid - 5} M ${x} ${mid + 5} V ${yBot}`} stroke={INK} strokeWidth={W2} fill="none" />
         <path d={`M ${x - 11} ${mid - 3} H ${x + 11} M ${x - 11} ${mid + 3} H ${x + 11}`} stroke={INK} strokeWidth={W2} fill="none" />
         {T(x - 15, mid + 3, el.refAnsi, 'end')}
       </g>;
@@ -294,7 +294,7 @@ function laneAssign(pars: { from: number; to: number }[]): number[] {
   return out;
 }
 
-function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
+function renderIEC(sch: Schematic, motorFaz: 1 | 3 = 3): { node: ReactNode; w: number; h: number } {
   const els: ReactNode[] = [];
   const controlTop = 30;
   const slotH = 54;
@@ -389,17 +389,19 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
   const maxRows = Math.max(1, ...sch.power.map((c) => c.els.length));
   const powBot = powTop + maxRows * powSlot;
   if (sch.power.length > 0) {
+    const powCols = motorFaz === 1 ? [252] : IX.powX;
     els.push(
       <g key="iec-pow">
-        <path d={`M 196 ${powTop} H 312`} stroke={INK} strokeWidth={W2} fill="none" />
         {sch.power.map((c, ci) => {
-          const x = IX.powX[ci] ?? 216 + ci * 36;
+          const x = powCols[ci] ?? 216 + ci * 36;
           const rows = Math.max(1, c.els.length);
           return (
             <g key={`pcol-${ci}`}>
-              <path d={`M ${x} ${powTop} V ${powTop + rows * powSlot}`} stroke={INK} strokeWidth={W2} fill="none" />
-              {T(x, powTop - 5, c.phase === 'R' ? 'L1' : c.phase === 'S' ? 'L2' : c.phase === 'T' ? 'L3' : '')}
-              {c.els.map((el, i) => iecGlyph(powerClone(el, ci, 'IEC'), x, powTop + i * powSlot + 9, powTop + (i + 1) * powSlot - 9))}
+              <circle cx={x} cy={powTop - 10} r={3.2} fill="none" stroke={INK} strokeWidth={1.6} />
+              <path d={`M ${x} ${powTop - 7} V ${powTop}`} stroke={INK} strokeWidth={W2} fill="none" />
+              {T(x, powTop - 16, c.phase === 'R' ? 'L1' : c.phase === 'S' ? 'L2' : c.phase === 'T' ? 'L3' : '')}
+              {c.els.map((el, i) => iecGlyph(powerClone(el, ci, 'IEC'), x, powTop + i * powSlot, powTop + (i + 1) * powSlot))}
+              {c.els.length === 0 && <path d={`M ${x} ${powTop} V ${powTop + powSlot}`} stroke={INK} strokeWidth={W2} fill="none" />}
               {T(x + 10, powTop + rows * powSlot + 3, `${c.motorTerm}1`, 'start')}
             </g>
           );
@@ -410,26 +412,27 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
 
   let h = ctrlH + 22;
   if (sch.motor) {
-    const mx = 252;
+    const mx = motorFaz === 1 ? 252 : 252;
     const my = powBot + 42;
     els.push(
       <g key="iec-motor">
         {sch.power.map((c, ci) => {
-          const x = IX.powX[ci] ?? 216 + ci * 36;
+          const x = motorFaz === 1 ? 252 : (IX.powX[ci] ?? 216 + ci * 36);
           const off = (ci - 1) * 12;
           const rows = Math.max(1, c.els.length);
           return <path key={ci} d={`M ${x} ${powTop + rows * powSlot} V ${my - 30} H ${mx + off} V ${my - 13}`} stroke={INK} strokeWidth={W2} fill="none" />;
         })}
         <circle cx={mx} cy={my} r={20} fill="none" stroke={INK} strokeWidth={W2} />
         {T(mx, my - 1, 'M')}
-        {T(mx, my + 11, '3~', 'middle')}
+        {T(mx, my + 11, motorFaz === 1 ? '1~' : '3~', 'middle')}
         {T(mx - 34, my + 4, 'M1', 'end')}
       </g>,
     );
     h = my + 28;
   }
 
-  const w = 330;
+  // viewBox genişliği: en sağdaki kol + etiket payı (CR minor bulgu).
+  const w = Math.max(330, colCursor + 30, ...IX.powX.map((x) => x + 24));
   return {
     node: (
       <svg viewBox={`0 0 ${w} ${h}`} className="schematicSvg" role="img" aria-label="Devre şeması IEC">
@@ -443,7 +446,7 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
 
 /* ==================== ANSI çizimi ==================== */
 
-function renderANSI(sch: Schematic): { node: ReactNode; w: number; h: number } {
+function renderANSI(sch: Schematic, motorFaz: 1 | 3 = 3): { node: ReactNode; w: number; h: number } {
   const els: ReactNode[] = [];
   const xL = 44, xR = 268;
   const rungH = 64;
@@ -460,6 +463,10 @@ function renderANSI(sch: Schematic): { node: ReactNode; w: number; h: number } {
     return b;
   });
   const hasCtrlFuse = sch.branches.some((b) => b.isMain && b.els[0]?.kind === 'fuseControl');
+  // ANSI tap: ek kol, ana kolun tapAfter noktasındaki düğümden beslenir
+  // (örn. TEMRİN 5 lambaları e.tc SONRASI). Ana kol slot genişliği referans.
+  const mainB = branches.find((b) => b.isMain) ?? branches[0];
+  const mainSlotW = mainB ? ((xR - 14) - (xL + 14)) / Math.max(1, mainB.els.length) : 0;
   const maxRungs = Math.max(1, branches.length);
   // paralel şeritler rung arasına sığmazsa rung yüksekliği büyür (çakışma yok)
   const maxPar = Math.max(0, ...branches.map((b) => b.parallels.length));
@@ -483,11 +490,18 @@ function renderANSI(sch: Schematic): { node: ReactNode; w: number; h: number } {
     const slotW = (innerR - innerL) / Math.max(1, n);
     els.push(
       <g key={`ansi-rung-${bi}`}>
-        <path d={`M ${xL} ${y} H ${innerL}`} stroke={INK} strokeWidth={W3} fill="none" />
+        {!b.isMain && b.tapAfter > 0 ? (
+          <path d={`M ${xL + 14 + b.tapAfter * mainSlotW} ${top} V ${y} H ${innerL}`} stroke={INK} strokeWidth={W3} fill="none" />
+        ) : (
+          <path d={`M ${xL} ${y} H ${innerL}`} stroke={INK} strokeWidth={W3} fill="none" />
+        )}
         {b.els.map((el, i) => ansiGlyph(el, y, innerL + i * slotW, innerL + (i + 1) * slotW))}
         <path d={`M ${innerR} ${y} H ${xR}`} stroke={INK} strokeWidth={W3} fill="none" />
         <circle cx={xL} cy={y} r={2.6} fill={INK} />
         <circle cx={xR} cy={y} r={2.6} fill={INK} />
+        {!b.isMain && b.tapAfter > 0 && (
+          <circle cx={xL + 14 + b.tapAfter * mainSlotW} cy={top} r={2.6} fill={INK} stroke="none" />
+        )}
         {b.parallels.map((p, pi) => {
           const xA = innerL + p.from * slotW;
           const xB = innerL + (p.to + 1) * slotW;
@@ -525,7 +539,7 @@ function renderANSI(sch: Schematic): { node: ReactNode; w: number; h: number } {
   if (sch.motor) {
     const powTop = ctrlH + 36;
     const powSlot = 48;
-    const cols = [64, 124, 184];
+    const cols = motorFaz === 1 ? [94] : [64, 124, 184];
     const maxRows = Math.max(1, ...sch.power.map((c) => c.els.length));
     const baseY = powTop + maxRows * powSlot;
     sch.power.forEach((c, ci) => {
@@ -534,14 +548,15 @@ function renderANSI(sch: Schematic): { node: ReactNode; w: number; h: number } {
       els.push(
         <g key={`ansi-pcol-${ci}`}>
           <circle cx={x} cy={powTop - 14} r={3.4} fill="none" stroke={INK} strokeWidth={1.6} />
-          <path d={`M ${x} ${powTop - 10} V ${powTop + rows * powSlot}`} stroke={INK} strokeWidth={W2} fill="none" />
+          <path d={`M ${x} ${powTop - 10} V ${powTop}`} stroke={INK} strokeWidth={W2} fill="none" />
           {T(x, powTop - 22, c.phase || '•')}
-          {c.els.map((el, i) => ansiPowerGlyph(powerClone(el, ci, 'ANSI'), x, powTop + i * powSlot + 8, powTop + (i + 1) * powSlot - 8))}
+          {c.els.map((el, i) => ansiPowerGlyph(powerClone(el, ci, 'ANSI'), x, powTop + i * powSlot, powTop + (i + 1) * powSlot))}
+          {c.els.length === 0 && <path d={`M ${x} ${powTop} V ${powTop + powSlot}`} stroke={INK} strokeWidth={W2} fill="none" />}
           {T(x, powTop + rows * powSlot + 13, c.motorTerm)}
         </g>,
       );
     });
-    const mx = 124;
+    const mx = motorFaz === 1 ? 94 : 124;
     const my = baseY + 40;
     els.push(
       <g key="ansi-motor">
@@ -553,7 +568,7 @@ function renderANSI(sch: Schematic): { node: ReactNode; w: number; h: number } {
         })}
         <circle cx={mx} cy={my} r={20} fill="none" stroke={INK} strokeWidth={W2} />
         {T(mx, my - 1, 'M')}
-        {T(mx, my + 11, '3~')}
+        {T(mx, my + 11, motorFaz === 1 ? '1~' : '3~')}
         {T(mx - 34, my + 4, 'M1', 'end')}
       </g>,
     );
@@ -571,7 +586,7 @@ function renderANSI(sch: Schematic): { node: ReactNode; w: number; h: number } {
   };
 }
 
-export function SchematicDrawing({ sch, norm }: { sch: Schematic; norm: Norm }) {
-  const r = norm === 'IEC' ? renderIEC(sch) : renderANSI(sch);
+export function SchematicDrawing({ sch, norm, motorFaz = 3 }: { sch: Schematic; norm: Norm; motorFaz?: 1 | 3 }) {
+  const r = norm === 'IEC' ? renderIEC(sch, motorFaz) : renderANSI(sch, motorFaz);
   return r.node;
 }

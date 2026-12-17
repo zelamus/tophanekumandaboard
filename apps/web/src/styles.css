@@ -1350,6 +1350,32 @@ body {
   font-size: 11px;
   margin: 0;
 }
+.liveSchematicMetaRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.liveSchematicMotor {
+  display: inline-flex;
+  border: 1px solid var(--apple-border-strong);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.liveSchematicMotor .segItem {
+  border: none;
+  background: none;
+  color: var(--apple-label-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  cursor: pointer;
+  min-height: 24px;
+}
+.liveSchematicMotor .segItem.active {
+  background: var(--apple-blue-fill);
+  color: #fff;
+}
 /* dar ekran: canlı şema panonun üstünde yatay bant olur, tașmaz */
 @media (max-width: 1120px) {
   .liveSchematicPanel { width: 300px; min-width: 300px; }
