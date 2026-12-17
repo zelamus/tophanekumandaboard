@@ -34,8 +34,8 @@ function iecGlyph(el: SchEl, x: number, yTop: number, yBot: number): ReactNode {
   const labels = (
     <>
       {T(x - 13, mid + 3, ref, 'end')}
-      {num && T(x + 8, yTop + 10, num[0], 'start')}
-      {num && T(x + 8, yBot - 1, num[1], 'start')}
+      {num && T(x + 10, yTop + 10, num[0], 'start')}
+      {num && T(x + 10, yBot - 1, num[1], 'start')}
     </>
   );
   const leads = (topEnd: number, botStart: number, w = W3) => (
@@ -44,16 +44,18 @@ function iecGlyph(el: SchEl, x: number, yTop: number, yBot: number): ReactNode {
   switch (el.kind) {
     case 'fuseControl':
     case 'fusePower':
+      // IEC otomatik sigorta: eğik bıçak + kutu (Görsel 1.42: F1/F2/F3)
       return <g key={el.key}>
-        {leads(mid - 9, mid + 9)}
-        <rect x={x - 5} y={mid - 9} width={10} height={18} fill="none" stroke={INK} strokeWidth={W3} />
+        {leads(mid - 6, mid + 6)}
+        <rect x={x - 3} y={mid - 9} width={9} height={14} fill="none" stroke={INK} strokeWidth={W3} />
+        <path d={`M ${x} ${mid - 6} L ${x + 8} ${mid + 5}`} stroke={INK} strokeWidth={W3} fill="none" />
         {labels}
       </g>;
     case 'coil':
       return <g key={el.key}>
         {leads(mid - 8, mid + 8)}
-        <rect x={x - 8} y={mid - 8} width={16} height={16} fill="none" stroke={INK} strokeWidth={W3} />
-        <path d={`M ${x - 8} ${mid + 8} L ${x + 8} ${mid - 8}`} stroke={INK} strokeWidth={W3} fill="none" />
+        <rect x={x - 11} y={mid - 8} width={22} height={16} fill="none" stroke={INK} strokeWidth={W3} />
+        <path d={`M ${x - 11} ${mid + 8} L ${x + 11} ${mid - 8}`} stroke={INK} strokeWidth={W3} fill="none" />
         {labels}
       </g>;
     case 'heater':
@@ -66,11 +68,11 @@ function iecGlyph(el: SchEl, x: number, yTop: number, yBot: number): ReactNode {
         {num && T(x + 8, yBot - 1, num[1], 'start')}
       </g>;
     case 'lamp': {
-      const c = LAMP_COLOR[el.color ?? ''] ?? INK;
+      // Kitap: siyah çerçeve + X (renk yalnız etiket ipucuydu, glif siyahtır)
       return <g key={el.key}>
         {leads(mid - 9, mid + 9)}
-        <circle cx={x} cy={mid} r={9} fill="none" stroke={c} strokeWidth={W3} />
-        <path d={`M ${x - 6} ${mid - 6} L ${x + 6} ${mid + 6} M ${x + 6} ${mid - 6} L ${x - 6} ${mid + 6}`} stroke={c} strokeWidth={1.4} fill="none" />
+        <circle cx={x} cy={mid} r={9} fill="none" stroke={INK} strokeWidth={W3} />
+        <path d={`M ${x - 6} ${mid - 6} L ${x + 6} ${mid + 6} M ${x + 6} ${mid - 6} L ${x - 6} ${mid + 6}`} stroke={INK} strokeWidth={1.4} fill="none" />
         {labels}
       </g>;
     }
@@ -158,65 +160,67 @@ function ansiGlyph(el: SchEl, y: number, xL: number, xR: number): ReactNode {
         {T(mid, y - 10, 'OL')}
       </g>;
     case 'lamp': {
-      const c = LAMP_COLOR[el.color ?? ''] ?? INK;
       return <g key={el.key}>
         {lead(xL, mid - 8)}
         {lead(mid + 8, xR)}
-        <circle cx={mid} cy={y} r={8} fill="none" stroke={c} strokeWidth={W3} />
-        <path d={`M ${mid - 5} ${y - 5} L ${mid + 5} ${y + 5} M ${mid + 5} ${y - 5} L ${mid - 5} ${y + 5}`} stroke={c} strokeWidth={1.4} fill="none" />
+        <circle cx={mid} cy={y} r={8} fill="none" stroke={INK} strokeWidth={W3} />
+        <path d={`M ${mid - 5} ${y - 5} L ${mid + 5} ${y + 5} M ${mid + 5} ${y - 5} L ${mid - 5} ${y + 5}`} stroke={INK} strokeWidth={1.4} fill="none" />
         {T(mid, y - 12, ref)}
       </g>;
     }
     case 'buttonNO':
+      // ANSI buton (Görsel 1.43): üst I sabitleyici + iki bacak + açık uç halkaları
       return <g key={el.key}>
         {lead(xL, xL + 8)}
         {lead(xR - 8, xR)}
-        <circle cx={xL + 8} cy={y} r={2.4} fill="none" stroke={INK} strokeWidth={1.4} />
-        <circle cx={xR - 8} cy={y} r={2.4} fill="none" stroke={INK} strokeWidth={1.4} />
-        <path d={`M ${mid - 5} ${y} V ${y - 8} H ${mid + 5} V ${y}`} stroke={INK} strokeWidth={W3} fill="none" />
-        {T(mid, y - 13, ref)}
+        <circle cx={xL + 8} cy={y} r={2.6} fill="none" stroke={INK} strokeWidth={1.4} />
+        <circle cx={xR - 8} cy={y} r={2.6} fill="none" stroke={INK} strokeWidth={1.4} />
+        <path d={`M ${mid - 6} ${y - 10} H ${mid + 6} M ${mid - 3} ${y - 10} V ${y - 2} M ${mid + 3} ${y - 10} V ${y - 2} M ${mid - 3} ${y - 2} H ${mid + 3}`} stroke={INK} strokeWidth={W3} fill="none" />
+        {T(mid, y - 14, ref)}
       </g>;
     case 'buttonNC':
       return <g key={el.key}>
         {lead(xL, xL + 8)}
         {lead(xR - 8, xR)}
-        <circle cx={xL + 8} cy={y} r={2.4} fill="none" stroke={INK} strokeWidth={1.4} />
-        <circle cx={xR - 8} cy={y} r={2.4} fill="none" stroke={INK} strokeWidth={1.4} />
+        <circle cx={xL + 8} cy={y} r={2.6} fill="none" stroke={INK} strokeWidth={1.4} />
+        <circle cx={xR - 8} cy={y} r={2.6} fill="none" stroke={INK} strokeWidth={1.4} />
         <path d={`M ${xL + 8} ${y} H ${xR - 8}`} stroke={INK} strokeWidth={W3} fill="none" />
-        <path d={`M ${mid - 6} ${y - 4} L ${mid + 2} ${y + 5} M ${mid} ${y - 6} L ${mid - 2} ${y + 5}`} stroke={INK} strokeWidth={1.4} fill="none" />
-        <path d={`M ${mid - 5} ${y + 6} V ${y + 12} H ${mid + 5} V ${y + 6}`} stroke={INK} strokeWidth={W3} fill="none" />
-        {T(mid, y - 12, ref)}
+        <path d={`M ${mid - 6} ${y - 10} H ${mid + 6} M ${mid - 3} ${y - 10} V ${y - 2} M ${mid + 3} ${y - 10} V ${y - 2} M ${mid - 3} ${y - 2} H ${mid + 3}`} stroke={INK} strokeWidth={W3} fill="none" />
+        {T(mid, y - 14, ref)}
       </g>;
     case 'thermalNC':
-      return <g key={el.key}>
-        {lead(xL, xL + 8)}
-        {lead(xR - 8, xR)}
-        <circle cx={xL + 8} cy={y} r={2.4} fill="none" stroke={INK} strokeWidth={1.4} />
-        <circle cx={xR - 8} cy={y} r={2.4} fill="none" stroke={INK} strokeWidth={1.4} />
-        <path d={`M ${xL + 8} ${y} H ${xR - 8}`} stroke={INK} strokeWidth={W3} fill="none" />
-        <path d={`M ${mid - 6} ${y - 4} L ${mid + 2} ${y + 5} M ${mid} ${y - 6} L ${mid - 2} ${y + 5}`} stroke={INK} strokeWidth={1.4} fill="none" />
-        {T(mid, y - 12, ref)}
-      </g>;
-    case 'contactNO':
-    case 'timerNO':
-      return <g key={el.key}>
-        {lead(xL, xL + 8)}
-        {lead(xR - 8, xR)}
-        <path d={`M ${xL + 8} ${y} V ${y - 9} M ${xL + 8} ${y - 9} L ${xR - 16} ${y - 1}`} stroke={INK} strokeWidth={W3} fill="none" />
-        {el.kind === 'timerNO' && <path d={`M ${mid - 2} ${y - 7} a 6 6 0 0 0 -6 6 M ${mid - 6} ${y - 5} l 5 4 M ${mid - 8} ${y - 2} l 4 -4`} stroke={INK} strokeWidth={1.4} fill="none" />}
-        {el.kind === 'timerNO' && T(mid, y - 13, el.timerTag ?? 'TC')}
-        {T(mid, y + 17, ref)}
-      </g>;
-    case 'contactNC':
-    case 'timerNC':
+      // ANSI OL NC: çapraz bıçak + dikey sabit çubuk (Görsel 1.43)
       return <g key={el.key}>
         {lead(xL, xL + 8)}
         {lead(xR - 8, xR)}
         <path d={`M ${xL + 8} ${y} V ${y - 9} M ${xR - 8} ${y} V ${y - 9}`} stroke={INK} strokeWidth={W3} fill="none" />
         <path d={`M ${xL + 8} ${y} H ${xR - 8}`} stroke={INK} strokeWidth={W3} fill="none" />
-        <path d={`M ${mid - 6} ${y - 4} L ${mid + 2} ${y + 5} M ${mid} ${y - 6} L ${mid - 2} ${y + 5}`} stroke={INK} strokeWidth={1.4} fill="none" />
-        {el.kind === 'timerNC' && <path d={`M ${mid - 2} ${y - 7} a 6 6 0 0 0 -6 6 M ${mid - 6} ${y - 5} l 5 4 M ${mid - 8} ${y - 2} l 4 -4`} stroke={INK} strokeWidth={1.4} fill="none" />}
-        {el.kind === 'timerNC' && T(mid, y - 13, el.timerTag ?? 'TO')}
+        <path d={`M ${mid - 5} ${y - 9} L ${mid + 3} ${y + 1} M ${mid + 1} ${y - 11} L ${mid - 1} ${y + 1}`} stroke={INK} strokeWidth={1.4} fill="none" />
+        {T(mid, y - 14, ref)}
+      </g>;
+    case 'contactNO':
+    case 'timerNO':
+      // ANSI NO: iki dikey çubuk + üst köprü (Görsel 1.45 M kontağı)
+      return <g key={el.key}>
+        {lead(xL, xL + 8)}
+        {lead(xR - 8, xR)}
+        <path d={`M ${xL + 8} ${y} V ${y - 10} M ${xR - 8} ${y} V ${y - 10} M ${xL + 8} ${y - 10} H ${xR - 8}`} stroke={INK} strokeWidth={W3} fill="none" />
+        <path d={`M ${xL + 8} ${y - 10} V ${y - 3}`} stroke={INK} strokeWidth={1} fill="none" />
+        {el.kind === 'timerNO' && <path d={`M ${mid - 2} ${y - 8} a 6 6 0 0 0 -6 6 M ${mid - 6} ${y - 6} l 5 4 M ${mid - 8} ${y - 3} l 4 -4`} stroke={INK} strokeWidth={1.4} fill="none" />}
+        {el.kind === 'timerNO' ? T(mid, y - 15, el.timerTag ?? 'TC') : T(mid, y - 15, ref)}
+        {T(mid, y + 17, ref)}
+      </g>;
+    case 'contactNC':
+    case 'timerNC':
+      // ANSI NC: çapraz bıçak + dikey çubuklar (Görsel 1.45 M NC)
+      return <g key={el.key}>
+        {lead(xL, xL + 8)}
+        {lead(xR - 8, xR)}
+        <path d={`M ${xL + 8} ${y} V ${y - 10} M ${xR - 8} ${y} V ${y - 10}`} stroke={INK} strokeWidth={W3} fill="none" />
+        <path d={`M ${xL + 8} ${y} H ${xR - 8}`} stroke={INK} strokeWidth={W3} fill="none" />
+        <path d={`M ${mid - 5} ${y - 10} L ${mid + 3} ${y} M ${mid + 1} ${y - 12} L ${mid - 1} ${y}`} stroke={INK} strokeWidth={1.4} fill="none" />
+        {el.kind === 'timerNC' && <path d={`M ${mid - 2} ${y - 8} a 6 6 0 0 0 -6 6 M ${mid - 6} ${y - 6} l 5 4 M ${mid - 8} ${y - 3} l 4 -4`} stroke={INK} strokeWidth={1.4} fill="none" />}
+        {el.kind === 'timerNC' ? T(mid, y - 15, el.timerTag ?? 'TO') : T(mid, y - 15, ref)}
         {T(mid, y + 17, ref)}
       </g>;
     case 'powerPole':
@@ -243,10 +247,11 @@ function ansiPowerGlyph(el: SchEl, x: number, yTop: number, yBot: number): React
         {T(x - 10, mid + 3, el.refAnsi, 'end')}
       </g>;
     case 'powerPole':
+      // ANSI M barı: tek yatay çubuk, ortada boşluk (Görsel 1.45)
       return <g key={el.key}>
-        <path d={`M ${x} ${yTop} V ${mid - 5} M ${x} ${mid + 5} V ${yBot}`} stroke={INK} strokeWidth={W2} fill="none" />
-        <path d={`M ${x - 11} ${mid - 3} H ${x + 11} M ${x - 11} ${mid + 3} H ${x + 11}`} stroke={INK} strokeWidth={W2} fill="none" />
-        {T(x - 15, mid + 3, el.refAnsi, 'end')}
+        <path d={`M ${x} ${yTop} V ${mid - 4} M ${x} ${mid + 4} V ${yBot}`} stroke={INK} strokeWidth={W3} fill="none" />
+        <path d={`M ${x - 12} ${mid} H ${x + 12}`} stroke={INK} strokeWidth={W2} fill="none" />
+        {T(x - 16, mid + 3, el.refAnsi, 'end')}
       </g>;
     case 'heater':
       return <g key={el.key}>
@@ -346,13 +351,26 @@ function renderIEC(sch: Schematic, motorFaz: 1 | 3 = 3): { node: ReactNode; w: n
     const x = colCursor;
     const bLanes = laneAssign(b.parallels).reduce((m, l) => Math.max(m, l + 1), 0);
     colCursor += 30 + bLanes * 24 + 26;
-    const tapY = nodeY(Math.max(0, Math.min(b.tapAfter, main?.els.length ?? 0)));
+    // Lamba kolları (tap F1 sonrası) kitap düzeniyle F2 sigortasından beslenir:
+    // L1 hattından ayrı sigorta kolu; ana kol düğümünden DEĞİL.
+    const f2Feed = b.tapAfter === 1;
+    const tapY = f2Feed ? IX.railY : nodeY(Math.max(0, Math.min(b.tapAfter, main?.els.length ?? 0)));
     const y0 = tapY;
     const bys = b.els.map((_, i) => ({ top: y0 + i * branchSlotH, bot: y0 + (i + 1) * branchSlotH }));
     els.push(
       <g key={`iec-br-${bi}`}>
-        <path d={`M ${IX.ctrlL} ${tapY} H ${x} V ${y0} M ${x} ${bys[bys.length - 1].bot} V ${ctrlH}`} stroke={INK} strokeWidth={W3} fill="none" />
-        {b.tapAfter > 0 && <circle cx={IX.ctrlL} cy={tapY} r={2.6} fill={INK} />}
+        {!f2Feed && (
+          <>
+            <path d={`M ${IX.ctrlL} ${tapY} H ${x} V ${y0} M ${x} ${bys[bys.length - 1].bot} V ${ctrlH}`} stroke={INK} strokeWidth={W3} fill="none" />
+            {b.tapAfter > 0 && <circle cx={IX.ctrlL} cy={tapY} r={2.6} fill={INK} />}
+          </>
+        )}
+        {f2Feed && (
+          <>
+            <path d={`M ${x} ${IX.railY} V ${bys[0].top} M ${x} ${bys[bys.length - 1].bot} V ${ctrlH}`} stroke={INK} strokeWidth={W3} fill="none" />
+            {iecGlyph({ kind: 'fuseControl', device: 'F2', key: `F2.${bi}`, t1: '', t2: '', refIec: bi === 0 ? 'F2' : '', refAnsi: 'e', numIec: '1-2', virtual: true }, x, IX.railY, bys[0].top)}
+          </>
+        )}
         {b.els.map((el, i) => iecGlyph(el, x, bys[i].top, bys[i].bot))}
         {b.parallels.map((p, pi) => {
           const xP = x + 26 + laneAssign(b.parallels)[pi] * 24;
@@ -373,36 +391,90 @@ function renderIEC(sch: Schematic, motorFaz: 1 | 3 = 3): { node: ReactNode; w: n
     );
   });
 
-  // L1 (üst) ve N (alt) ortak hatları
+  // Ortak hatlar (kitap Görsel 1.42): L1/L2/L3 üstte, N altta, PE kesikli.
+  // Sol ○ uçlar + sağ ok uçlar; güç kolları bu hatlardan beslenir.
+  const railRight = Math.max(330, colCursor + 20);
+  const RAIL_L = [36, 46, 56];
+  const rowsY = ctrlH;
   els.push(
     <g key="iec-rails" stroke={INK} fill="none">
-      <path d={`M ${IX.ctrlL} ${IX.railY} H ${Math.max(IX.ctrlR, colCursor + 20)}`} strokeWidth={W2} />
-      <path d={`M ${IX.ctrlL} ${ctrlH} H ${Math.max(IX.ctrlR, colCursor + 20)}`} strokeWidth={W2} />
-      {T(IX.ctrlL, IX.railY - 4, 'L1')}
-      {T(IX.ctrlL, ctrlH + 15, 'N')}
+      {[0, 1, 2].map((i) => (
+        <g key={`rail-${i}`}>
+          <path d={`M ${RAIL_L[i]} ${IX.railY + i * 10} H ${railRight}`} strokeWidth={W2} />
+          <circle cx={RAIL_L[i]} cy={IX.railY + i * 10} r={3.2} fill="none" stroke={INK} strokeWidth={1.6} />
+          <path d={`M ${railRight} ${IX.railY + i * 10} l 7 -3.5 V ${IX.railY + i * 10 + 7} Z`} fill={INK} stroke="none" />
+          {T(RAIL_L[i] - 4, IX.railY + i * 10 - 4, ['L1', 'L2', 'L3'][i], 'end')}
+          {T(railRight + 12, IX.railY + i * 10 + 3, ['L1', 'L2', 'L3'][i], 'start')}
+        </g>
+      ))}
+      <path d={`M ${IX.ctrlL} ${rowsY} H ${railRight}`} strokeWidth={W2} />
+      <circle cx={IX.ctrlL} cy={rowsY} r={3.2} fill="none" stroke={INK} strokeWidth={1.6} />
+      <path d={`M ${railRight} ${rowsY} l 7 -3.5 V ${rowsY + 7} Z`} fill={INK} stroke="none" />
+      {T(IX.ctrlL - 4, rowsY - 4, 'N', 'end')}
+      {T(railRight + 12, rowsY + 3, 'N', 'start')}
+      <path d={`M ${IX.ctrlL} ${rowsY - 10} H ${railRight}`} strokeWidth={1.4} strokeDasharray="8 3 1.5 3" fill="none" />
+      <path d={`M ${railRight} ${rowsY - 10} l 7 -3.5 V ${rowsY - 3} Z`} fill={INK} stroke="none" />
+      {T(railRight + 12, rowsY - 7, 'PE', 'start')}
     </g>,
   );
 
-  // güç tarafı (§1.3.2: her zaman yukarıdan aşağı)
+  // güç tarafı (§1.3.2: her zaman yukarıdan aşağı; ortak hatlardan beslenir)
+  // Kitap sırası: F3 → K1 kutupları → F4 ısıtıcı (tek kutu) → motor uçları.
   const powTop = ctrlH + 34;
   const powSlot = 48;
+  const powCols3 = [216, 252, 288];
+  const powXof = (ci: number) => (motorFaz === 1 ? 252 : (powCols3[ci] ?? 216 + ci * 36));
   const maxRows = Math.max(1, ...sch.power.map((c) => c.els.length));
   const powBot = powTop + maxRows * powSlot;
   if (sch.power.length > 0) {
-    const powCols = motorFaz === 1 ? [252] : IX.powX;
+    // Kanon sıralama (görsel): sigorta → kutup → ısıtıcı (kablolama sırası
+    // farkı kitap düzenine uyarlanır; seri elemanlar aynıdır).
+    const rankP = (e: SchEl) => (e.kind === 'fusePower' ? 0 : e.kind === 'powerPole' ? 1 : 2);
+    const sorted = sch.power.map((c) => ({ ...c, els: [...c.els].sort((a, b) => rankP(a) - rankP(b)) }));
+    const heaterCount = sorted.filter((c) => c.els.some((e) => e.kind === 'heater')).length;
+    const hasHeater = heaterCount > 0;
+    const poleRow = sorted[0]?.els.findIndex((e) => e.kind === 'powerPole') ?? -1;
     els.push(
       <g key="iec-pow">
-        {sch.power.map((c, ci) => {
-          const x = powCols[ci] ?? 216 + ci * 36;
+        {sorted.map((c, ci) => {
+          const x = powXof(ci);
           const rows = Math.max(1, c.els.length);
+          const railIdx = c.phase === 'R' ? 0 : c.phase === 'S' ? 1 : 2;
           return (
             <g key={`pcol-${ci}`}>
-              <circle cx={x} cy={powTop - 10} r={3.2} fill="none" stroke={INK} strokeWidth={1.6} />
-              <path d={`M ${x} ${powTop - 7} V ${powTop}`} stroke={INK} strokeWidth={W2} fill="none" />
-              {T(x, powTop - 16, c.phase === 'R' ? 'L1' : c.phase === 'S' ? 'L2' : c.phase === 'T' ? 'L3' : '')}
-              {c.els.map((el, i) => iecGlyph(powerClone(el, ci, 'IEC'), x, powTop + i * powSlot, powTop + (i + 1) * powSlot))}
+              <path d={`M ${x} ${IX.railY + railIdx * 10} V ${powTop}`} stroke={INK} strokeWidth={W2} fill="none" />
+              <circle cx={x} cy={IX.railY + railIdx * 10} r={2.6} fill={INK} stroke="none" />
+              {c.els.filter((el) => el.kind !== 'heater').map((el, i) => iecGlyph(powerClone(el, ci, 'IEC'), x, powTop + i * powSlot, powTop + (i + 1) * powSlot))}
               {c.els.length === 0 && <path d={`M ${x} ${powTop} V ${powTop + powSlot}`} stroke={INK} strokeWidth={W2} fill="none" />}
-              {T(x + 10, powTop + rows * powSlot + 3, `${c.motorTerm}1`, 'start')}
+            </g>
+          );
+        })}
+        {hasHeater && poleRow >= 0 && (
+          <>
+            <path d={`M ${powXof(0) - 14} ${powTop + poleRow * powSlot + powSlot / 2} H ${powXof(Math.max(0, sorted.length - 1)) + 14}`} stroke={INK} strokeWidth={1.2} strokeDasharray="6 4" fill="none" />
+            <rect x={powXof(0) - 17} y={powTop + (maxRows - 1) * powSlot + 8} width={(powXof(Math.max(0, sorted.length - 1)) - powXof(0)) + 34} height={powSlot - 16} fill="none" stroke={INK} strokeWidth={W3} />
+            {sorted.map((c, ci) => {
+              const x = powXof(ci);
+              const hEl = c.els.find((e) => e.kind === 'heater');
+              if (!hEl) return null;
+              return (
+                <g key={`ht-${ci}`}>
+                  <path d={`M ${x - 12} ${powTop + (maxRows - 1) * powSlot + powSlot / 2} h 8 v 8 h 8 v -8 h 8`} stroke={INK} strokeWidth={W3} fill="none" />
+                  {T(x + 6, powTop + (maxRows - 1) * powSlot + 20, `${2 * ci + 1}`, 'start')}
+                  {T(x + 6, powTop + maxRows * powSlot - 4, `${2 * ci + 2}`, 'start')}
+                </g>
+              );
+            })}
+            {T(powXof(0) - 24, powTop + (maxRows - 1) * powSlot + powSlot / 2 + 3, 'F4', 'end')}
+          </>
+        )}
+        {sorted.map((c, ci) => {
+          const x = powXof(ci);
+          return (
+            <g key={`mt-${ci}`}>
+              <circle cx={x} cy={powBot + 10} r={3} fill="none" stroke={INK} strokeWidth={1.4} />
+              <path d={`M ${x} ${powBot} V ${powBot + 10}`} stroke={INK} strokeWidth={W2} fill="none" />
+              {T(x + 8, powBot + 13, `${c.motorTerm}1`, 'start')}
             </g>
           );
         })}
@@ -540,9 +612,12 @@ function renderANSI(sch: Schematic, motorFaz: 1 | 3 = 3): { node: ReactNode; w: 
     const powTop = ctrlH + 36;
     const powSlot = 48;
     const cols = motorFaz === 1 ? [94] : [64, 124, 184];
-    const maxRows = Math.max(1, ...sch.power.map((c) => c.els.length));
+    // Kitap sırası (kanon): F3 → M barı → OL kutusu → motor.
+    const rankA = (e: SchEl) => (e.kind === 'fusePower' ? 0 : e.kind === 'powerPole' ? 1 : 2);
+    const sortedP = sch.power.map((c) => ({ ...c, els: [...c.els].sort((a, b) => rankA(a) - rankA(b)) }));
+    const maxRows = Math.max(1, ...sortedP.map((c) => c.els.length));
     const baseY = powTop + maxRows * powSlot;
-    sch.power.forEach((c, ci) => {
+    sortedP.forEach((c, ci) => {
       const x = cols[ci] ?? 64 + ci * 60;
       const rows = Math.max(1, c.els.length);
       els.push(
@@ -550,21 +625,36 @@ function renderANSI(sch: Schematic, motorFaz: 1 | 3 = 3): { node: ReactNode; w: 
           <circle cx={x} cy={powTop - 14} r={3.4} fill="none" stroke={INK} strokeWidth={1.6} />
           <path d={`M ${x} ${powTop - 10} V ${powTop}`} stroke={INK} strokeWidth={W2} fill="none" />
           {T(x, powTop - 22, c.phase || '•')}
-          {c.els.map((el, i) => ansiPowerGlyph(powerClone(el, ci, 'ANSI'), x, powTop + i * powSlot, powTop + (i + 1) * powSlot))}
+          {c.els.filter((el) => el.kind !== 'heater').map((el, i) => ansiPowerGlyph(powerClone(el, ci, 'ANSI'), x, powTop + i * powSlot, powTop + (i + 1) * powSlot))}
           {c.els.length === 0 && <path d={`M ${x} ${powTop} V ${powTop + powSlot}`} stroke={INK} strokeWidth={W2} fill="none" />}
           {T(x, powTop + rows * powSlot + 13, c.motorTerm)}
         </g>,
       );
     });
+    // Paylaşılan OL kutusu (Görsel 1.45): üç fazı tek kutu sarar.
+    if (sch.power.some((c) => c.els.some((e) => e.kind === 'heater'))) {
+      const hRow = Math.max(0, ...sortedP.map((c) => c.els.filter((e) => e.kind !== 'heater').length));
+      const hx0 = (cols[0] ?? 64) - 18;
+      const hx1 = (cols[Math.max(0, sch.power.length - 1)] ?? 124) + 18;
+      const hy = powTop + hRow * powSlot + 8;
+      els.push(
+        <g key="ansi-olbox">
+          <rect x={hx0} y={hy} width={hx1 - hx0} height={powSlot - 16} fill="none" stroke={INK} strokeWidth={W3} />
+          {sch.power.map((c, ci) => {
+            const x = cols[ci] ?? 64 + ci * 60;
+            return <path key={ci} d={`M ${x} ${hy + (powSlot - 16) / 2 - 8} q -8 5 0 8 q 8 5 0 8`} stroke={INK} strokeWidth={W3} fill="none" />;
+          })}
+          {T(hx0 - 6, hy + (powSlot - 16) / 2 + 3, 'OL', 'end')}
+        </g>,
+      );
+    }
     const mx = motorFaz === 1 ? 94 : 124;
     const my = baseY + 40;
     els.push(
       <g key="ansi-motor">
-        {sch.power.map((c, ci) => {
+        {sortedP.map((c, ci) => {
           const x = cols[ci] ?? 64 + ci * 60;
-          const off = (ci - 1) * 12;
-          const rows = Math.max(1, c.els.length);
-          return <path key={ci} d={`M ${x} ${powTop + rows * powSlot} V ${my - 28} H ${mx + off} V ${my - 13}`} stroke={INK} strokeWidth={W2} fill="none" />;
+          return <path key={ci} d={`M ${x} ${baseY - 6} V ${my - 13}`} stroke={INK} strokeWidth={W2} fill="none" />;
         })}
         <circle cx={mx} cy={my} r={20} fill="none" stroke={INK} strokeWidth={W2} />
         {T(mx, my - 1, 'M')}
