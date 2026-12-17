@@ -1279,6 +1279,120 @@ body {
   display: block;
 }
 
+/* ---- Canlı devre şeması (panonun solu, menü değil) ---- */
+.liveSchematicPanel {
+  width: 340px;
+  min-width: 340px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--apple-surface-solid);
+  border-right: 1px solid var(--apple-border);
+  z-index: 20;
+}
+.liveSchematicHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--apple-separator);
+}
+.liveSchematicTitle {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--apple-label-primary);
+}
+.liveSchematicNorm {
+  display: inline-flex;
+  border: 1px solid var(--apple-border-strong);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.liveSchematicNorm .segItem {
+  border: none;
+  background: none;
+  color: var(--apple-label-secondary);
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 5px 12px;
+  cursor: pointer;
+  min-height: 28px;
+}
+.liveSchematicNorm .segItem.active {
+  background: var(--apple-blue-fill);
+  color: #fff;
+}
+.liveSchematicScroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 10px;
+}
+.liveSchematicEmpty {
+  color: var(--apple-label-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 8px;
+}
+.liveSchematicFoot {
+  border-top: 1px solid var(--apple-separator);
+  padding: 8px 12px;
+}
+.liveSchematicWarn {
+  color: var(--apple-orange-ink);
+  font-size: 11.5px;
+  margin: 0 0 4px;
+  line-height: 1.45;
+}
+.liveSchematicMeta {
+  color: var(--apple-label-tertiary);
+  font-size: 11px;
+  margin: 0;
+}
+.liveSchematicMetaRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.liveSchematicMotor {
+  display: inline-flex;
+  border: 1px solid var(--apple-border-strong);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.liveSchematicMotor .segItem {
+  border: none;
+  background: none;
+  color: var(--apple-label-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  cursor: pointer;
+  min-height: 24px;
+}
+.liveSchematicMotor .segItem.active {
+  background: var(--apple-blue-fill);
+  color: #fff;
+}
+/* dar ekran: canlı şema panonun üstünde yatay bant olur, tașmaz */
+@media (max-width: 1120px) {
+  .liveSchematicPanel { width: 300px; min-width: 300px; }
+}
+@media (max-width: 820px) {
+  .appBody { flex-direction: column; }
+  .liveSchematicPanel {
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    max-height: 42vh;
+    border-right: none;
+    border-bottom: 1px solid var(--apple-border);
+  }
+  .liveSchematicScroll .schematicSvg { max-width: 420px; margin: 0 auto; }
+}
+
 .presetSteps {
   margin: 0;
   padding-left: 16px;
