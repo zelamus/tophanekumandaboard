@@ -60,7 +60,15 @@ export function LiveSchematic({ onOpenCircuits, statusChip }: { onOpenCircuits: 
 
   return (
     <aside className={`glyphZone ${emptyBoard ? 'empty' : ''}`} aria-label="Canlı devre şeması">
-      <span className="glyphTitle">Canlı şema · {st.settings.norm}</span>
+      <div className="glyphHead">
+        <span className="glyphTitle">Canlı şema</span>
+        <span className="glyphZoom" role="group" aria-label="Şema yakınlaştırma">
+          <button type="button" className="glyphZoomBtn" onClick={() => zoomCenter(1 / 1.25)} aria-label="Şemayı uzaklaştır" title="Şemayı uzaklaştır"><Minus size={13} aria-hidden="true" /></button>
+          <span className="glyphZoomVal" aria-live="polite" title="Şema yakınlaştırma düzeyi">%{Math.round(view.z * 100)}</span>
+          <button type="button" className="glyphZoomBtn" onClick={() => zoomCenter(1.25)} aria-label="Şemayı yakınlaştır" title="Şemayı yakınlaştır"><Plus size={13} aria-hidden="true" /></button>
+          <button type="button" className="glyphZoomBtn" onClick={() => setView({ z: 1, x: 0, y: 0 })} aria-label="Şema görünümünü sıfırla" title="Şema görünümünü sıfırla (%100)"><Frame size={13} aria-hidden="true" /></button>
+        </span>
+      </div>
       <div
         ref={viewportRef}
         className="glyphViewport"
@@ -101,12 +109,6 @@ export function LiveSchematic({ onOpenCircuits, statusChip }: { onOpenCircuits: 
         <div className="glyphMetaRow">
           <span className="glyphMeta">{sch.elementCount} eleman</span>
           <span className="glyphControls">
-            <span className="glyphZoom" role="group" aria-label="Şema yakınlaştırma">
-              <button type="button" className="glyphZoomBtn" onClick={() => zoomCenter(1 / 1.25)} aria-label="Şemayı uzaklaştır" title="Uzaklaştır"><Minus size={13} aria-hidden="true" /></button>
-              <span className="glyphZoomVal" aria-live="polite">%{Math.round(view.z * 100)}</span>
-              <button type="button" className="glyphZoomBtn" onClick={() => zoomCenter(1.25)} aria-label="Şemayı yakınlaştır" title="Yakınlaştır"><Plus size={13} aria-hidden="true" /></button>
-              <button type="button" className="glyphZoomBtn" onClick={() => setView({ z: 1, x: 0, y: 0 })} aria-label="Şema görünümünü sıfırla" title="Görünümü sıfırla (%100)"><Frame size={13} aria-hidden="true" /></button>
-            </span>
             <span className="glyphMotorWrap">
               <span className="glyphMotorLabel">Motor</span>
               <span className="glyphMotor" role="group" aria-label="Motor tipi">

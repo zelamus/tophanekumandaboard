@@ -186,6 +186,28 @@ export function CircuitsDialog({ onClose }: { onClose: () => void }) {
         />
       </div>
 
+      {/* Temrinler */}
+      <h3 className="dialogSectionTitle">Temrinler <span className="dialogSectionCount">{visiblePresets.length} devre</span></h3>
+      {visiblePresets.length === 0 && <p className="dialogEmptyText">Aramanıza uyan temrin yok.</p>}
+      <div className="circuitGrid">
+        {visiblePresets.map((p) => {
+          const active = st.presetId === p.id;
+          return (
+            <article key={p.id} className={`circuitCard ${active ? 'active' : ''}`}>
+              <GlyphPreview cables={presetCables(p)} zrMode={p.zr?.mode ?? 'düz'} norm={norm} />
+              <div className="circuitCardBody">
+                <span className="circuitCardMeta">{p.gorsel}{active && <span className="activeBadge">Panoda</span>}</span>
+                <h4 className="circuitCardTitle" title={p.name}>{p.name}</h4>
+                <p className="circuitCardDesc">{p.kisa}</p>
+              </div>
+              <button type="button" className={`appleButton circuitInstall ${active ? 'primary' : ''}`} onClick={() => void installPreset(p)} aria-label={`"${p.name}" temrinini panoya kur`}>
+                <Play size={14} aria-hidden="true" /><span>Panoya Kur</span>
+              </button>
+            </article>
+          );
+        })}
+      </div>
+
       {/* Panoyu kaydet + JSON içe aktar */}
       <section className="circuitSaveBox" aria-label="Panodaki devreyi kaydet">
         <div className="circuitSaveText">
@@ -216,28 +238,6 @@ export function CircuitsDialog({ onClose }: { onClose: () => void }) {
           </div>
         </div>
       </section>
-
-      {/* Temrinler */}
-      <h3 className="dialogSectionTitle">Temrinler <span className="dialogSectionCount">{visiblePresets.length} devre</span></h3>
-      {visiblePresets.length === 0 && <p className="dialogEmptyText">Aramanıza uyan temrin yok.</p>}
-      <div className="circuitGrid">
-        {visiblePresets.map((p) => {
-          const active = st.presetId === p.id;
-          return (
-            <article key={p.id} className={`circuitCard ${active ? 'active' : ''}`}>
-              <GlyphPreview cables={presetCables(p)} zrMode={p.zr?.mode ?? 'düz'} norm={norm} />
-              <div className="circuitCardBody">
-                <span className="circuitCardMeta">{p.gorsel}{active && <span className="activeBadge">Panoda</span>}</span>
-                <h4 className="circuitCardTitle" title={p.name}>{p.name}</h4>
-                <p className="circuitCardDesc">{p.kisa}</p>
-              </div>
-              <button type="button" className={`appleButton circuitInstall ${active ? 'primary' : ''}`} onClick={() => void installPreset(p)} aria-label={`"${p.name}" temrinini panoya kur`}>
-                <Play size={14} aria-hidden="true" /><span>Panoya Kur</span>
-              </button>
-            </article>
-          );
-        })}
-      </div>
 
       {/* Kaydedilen devreler */}
       <h3 className="dialogSectionTitle">Kaydedilen Devreler <span className="dialogSectionCount">{visibleCircuits.length} kayıt</span></h3>

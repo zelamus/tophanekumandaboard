@@ -151,7 +151,7 @@ export function Header({ onOpenCircuits, onOpenSettings }: HeaderProps) {
 
         <span className="headerDivider" aria-hidden="true" />
 
-        <button type="button" className="appleButton iconOnly labeled" onClick={onOpenCircuits} title="Devreler — temrinler ve kayıtlarınız" aria-label="Devreler penceresini aç">
+        <button type="button" className="appleButton iconOnly labeled devrelerBtn" onClick={onOpenCircuits} title="Devreler — temrinler ve kayıtlarınız" aria-label="Devreler penceresini aç">
           <CircuitBoard size={16} aria-hidden="true" />
           <span className="headerBtnLabel">Devreler</span>
         </button>
