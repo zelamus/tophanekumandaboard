@@ -4,7 +4,7 @@ import type { Preset } from '../presets';
 import { A, getState } from '../store';
 import { confirmAction } from './confirm';
 import { IconPlay } from './Icons';
-import { SchematicDrawing } from '../schematic/render';
+import { SchematicDrawing } from '../schematic/SchematicDrawing';
 import { deriveSchematic } from '../schematic/model';
 
 // Önizleme: preset kablolarından canlı türetme ile çizilir (statik değil).
@@ -12,7 +12,7 @@ function PresetPreview({ p }: { p: Preset }) {
   const sch = deriveSchematic(presetCables(p), { zrMode: p.zr?.mode ?? 'düz' });
   return (
     <div className="schematicFrame">
-      <SchematicDrawing sch={sch} norm="IEC" motorFaz={p.motorFaz ?? 3} />
+      <SchematicDrawing sch={sch} norm="IEC" />
     </div>
   );
 }

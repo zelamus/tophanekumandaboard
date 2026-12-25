@@ -4,8 +4,8 @@
 import { useRef, useState } from 'react';
 import { A, useStore } from '../store';
 import { deriveSchematic } from './model';
-import { SchematicDrawing } from './render';
-import type { Norm } from './render';
+import { SchematicDrawing } from './SchematicDrawing';
+import type { Norm } from './SchematicDrawing';
 
 const NORMS: Norm[] = ['IEC', 'ANSI'];
 
@@ -52,7 +52,7 @@ export function LiveSchematic() {
 
       <div className="liveSchematicScroll">
         {hasDrawing ? (
-          <SchematicDrawing sch={sch} norm={norm} motorFaz={st.motorFaz} />
+          <SchematicDrawing sch={sch} norm={norm} />
         ) : (
           <p className="liveSchematicEmpty">
             {emptyBoard

@@ -15,7 +15,8 @@ export type ElKind =
   | 'coil'
   | 'contactNO' | 'contactNC'
   | 'timerNO' | 'timerNC'
-  | 'lamp' | 'heater' | 'powerPole';
+  | 'lamp' | 'heater' | 'powerPole'
+  | 'winding' | 'capacitor' | 'saContact';
 
 export interface SchEl {
   kind: ElKind;
@@ -60,16 +61,32 @@ export interface PowerCol {
   unresolved: boolean;
 }
 
+export interface PowerGroup {
+  contactor: string;
+  refIec: string;
+  refAnsi: string;
+  kind: 'forward' | 'reverse' | 'direct';
+  cols: PowerCol[];
+}
+
 export interface Schematic {
   controlPhaseTerm: string | null;
   controlNeutralTerm: string | null;
   branches: Branch[];
   power: PowerCol[];
+  /** Kontaktör başına güç kolları (ileri/geri, tek/çok kontaktör). */
+  powerGroups?: PowerGroup[];
   motor: boolean;
   unresolved: SchEl[];
   elementCount: number;
   /** Ana kol düğüm netleri (ANSI tap yerleşimi için). */
   mainNets?: string[];
+  /** Tek fazlı motor bağlantısı (sup.W → sup.Mp ortak dönüş) kablodan türetildi. */
+  singlePhase: boolean;
+  /** Zaman rölesi (ZR) gecikme kipi; çizim on/off gecikme sembolünü seçer. */
+  zrMode: 'düz' | 'ters';
+  /** Tek fazlı motor sargı elemanları (SchematicDrawing.tsx bekler). */
+  aux?: { winding?: SchEl; capacitor?: SchEl; saContact?: SchEl };
 }
 
 /* ---------------- yardımcılar ---------------- */
@@ -114,10 +131,15 @@ function catalogue(cabled: Set<string>, zrMode: 'düz' | 'ters'): SchEl[] {
     for (const [p, num] of poles)
       if (both(`${c}.${p}.a`, `${c}.${p}.b`))
         add({ kind: 'powerPole', device: c, key: `${c}.${p}`, t1: `${c}.${p}.a`, t2: `${c}.${p}.b`, refIec: `K${n}`, refAnsi: 'M', numIec: num });
+    // Kitaptaki numaralandırma kablolu kullanıma göre: tek NO yardımcı
+    // 13-14, ikincisi 43-44 (TEMRİN 5'te H2 = 13-14).
     const auxNO: [string, string][] = [['m1', '13-14'], ['m2', '43-44']];
-    for (const [p, num] of auxNO)
-      if (both(`${c}.${p}.a`, `${c}.${p}.b`))
-        add({ kind: 'contactNO', device: c, key: `${c}.${p}`, t1: `${c}.${p}.a`, t2: `${c}.${p}.b`, refIec: `K${n}`, refAnsi: 'M', numIec: num });
+    const wiredAux = auxNO.filter(([p]) => both(`${c}.${p}.a`, `${c}.${p}.b`));
+    for (let ai = 0; ai < wiredAux.length; ai++) {
+      const [p] = wiredAux[ai];
+      const num = ai === 0 ? '13-14' : '43-44';
+      add({ kind: 'contactNO', device: c, key: `${c}.${p}`, t1: `${c}.${p}.a`, t2: `${c}.${p}.b`, refIec: `K${n}`, refAnsi: 'M', numIec: num });
+    }
     const ncAux: [string, string][] = [['k1', '21-22'], ['k2', '31-32']];
     for (const [p, num] of ncAux)
       if (both(`${c}.${p}.a`, `${c}.${p}.b`))
@@ -281,11 +303,14 @@ export function deriveSchematic(wires: WireLike[], opts?: { zrMode?: 'düz' | 't
   for (const w of wires) uf.union(w.a, w.b);
   const net = (t: string) => uf.net(t);
 
-  const cat = catalogue(cabled, opts?.zrMode ?? 'düz');
+  const zrMode = opts?.zrMode ?? 'düz';
+  const cat = catalogue(cabled, zrMode);
   const used = new Set<string>();
   const markUsed = (els: SchEl[]) => els.forEach((e) => used.add(e.key));
 
-  const isControl = (e: SchEl) => e.kind !== 'heater' && e.kind !== 'fusePower';
+  const isControl = (e: SchEl) =>
+    e.kind !== 'heater' && e.kind !== 'fusePower' &&
+    e.kind !== 'winding' && e.kind !== 'capacitor' && e.kind !== 'saContact';
   const isPower = (e: SchEl) => e.kind === 'powerPole' || e.kind === 'heater';
 
   const buildAdj = (filter: (e: SchEl) => boolean) => {
@@ -304,39 +329,199 @@ export function deriveSchematic(wires: WireLike[], opts?: { zrMode?: 'düz' | 't
 
   /* --- güç tarafı (ÖNCE: kontrol kutbu kumandada kullanıldı mı belli olsun) --- */
   const power: PowerCol[] = [];
+  const powerGroups: PowerGroup[] = [];
   const phaseOf: Record<string, PowerCol['phase']> = { 'sup.R': 'R', 'sup.S': 'S', 'sup.T': 'T' };
-  const phaseIdx: Record<string, number> = { 'sup.R': 0, 'sup.S': 1, 'sup.T': 2 };
+  const phaseTerms = ['sup.R', 'sup.S', 'sup.T'] as const;
   const powerKeys = new Set<string>();
+  // Tek fazlı motor (TEMRİN 19/20): ortak nötr dönüşü sup.W → sup.Mp.
+  const singlePhase = cabled.has('sup.W') && net('sup.W') === net('sup.Mp');
+  const motorTerms: ('U' | 'V' | 'W')[] = singlePhase ? ['U', 'V'] : ['U', 'V', 'W'];
+
+  // Güç bağıntısı: termik ısıtıcılar + kontaktör ana kutupları.
+  const powerAdj = buildAdj(isPower);
+
+  // Motor uçları yol sonudur: bu netlerden öteye geçilmez (yılan yol olmaz).
+  const targetOfNet = new Map<string, 'U' | 'V' | 'W'>();
+  const terminalNets = new Set<string>();
   for (const mt of ['U', 'V', 'W'] as const) {
     if (!cabled.has(`sup.${mt}`)) continue;
-    const target = net(`sup.${mt}`);
-    let col: PowerCol | null = null;
-    for (const sTerm of ['sup.R', 'sup.S', 'sup.T']) {
-      if (net(sTerm) === target) { col = { phase: phaseOf[sTerm], motorTerm: mt, els: [], direct: true, unresolved: false }; break; }
-    }
-    if (!col) {
-      // Paylaşılan ısıtıcı (TEMRİN 19: e.m1 → U ve V) sonraki kollarca da
-      // kullanılabilir: used işaretlenmez, yalnız powerKeys'e toplanır.
-      const adj = buildAdj(isPower);
-      const sources = ['sup.R', 'sup.S', 'sup.T'].map((s) => ({ net: net(s), tapAfter: phaseIdx[s] }));
-      const p = bestPath(adj, sources, target, new Set(), net);
-      if (p && p.els.length > 0) {
-        // Kablo sırası korunur: sıralama yapılmaz.
-        const srcPhase = (['R', 'S', 'T'] as const)[p.tapAfter] ?? '';
-        const els: SchEl[] = [...p.els];
-        // F3 glifi yalnız bağlanmış kaynakta: kaynak ucu kabloluysa başa ekle.
-        // Kablosuz kaynak ucu beslenmiş gibi ÇİZİLMEZ.
-        if (cabled.has((['sup.R', 'sup.S', 'sup.T'] as const)[p.tapAfter])) {
-          els.unshift({ kind: 'fusePower', device: 'F3', key: `F3.${mt}`, t1: '', t2: '', refIec: 'F3', refAnsi: 'e2', numIec: '1-2', virtual: true });
+    const n = net(`sup.${mt}`);
+    terminalNets.add(n);
+    if (motorTerms.includes(mt) && !targetOfNet.has(n)) targetOfNet.set(n, mt);
+  }
+
+  // Kaynak fazdan motor ucuna tüm basit yollar; yol başına tek kontaktör.
+  type RawPath = { term: 'U' | 'V' | 'W'; phase: PowerCol['phase']; els: SchEl[] };
+  const rawPaths: RawPath[] = [];
+  for (const sTerm of phaseTerms) {
+    if (!cabled.has(sTerm)) continue;
+    const start = net(sTerm);
+    const stack: { net: string; els: SchEl[]; visited: Set<string> }[] = [
+      { net: start, els: [], visited: new Set([start]) },
+    ];
+    while (stack.length > 0) {
+      const cur = stack.pop()!;
+      const hit = targetOfNet.get(cur.net);
+      if (hit) {
+        rawPaths.push({ term: hit, phase: phaseOf[sTerm], els: cur.els });
+        continue;
+      }
+      for (const edge of powerAdj.get(cur.net) ?? []) {
+        if (cur.els.some((e) => e.key === edge.el.key)) continue;
+        if (cur.visited.has(edge.to)) continue;
+        const nextEls = [...cur.els, edge.el];
+        if (terminalNets.has(edge.to)) {
+          const t = targetOfNet.get(edge.to);
+          if (t) rawPaths.push({ term: t, phase: phaseOf[sTerm], els: nextEls });
+          continue;
         }
-        col = { phase: srcPhase, motorTerm: mt, els, direct: false, unresolved: false };
-        for (const e of p.els) powerKeys.add(e.key);
-      } else {
-        col = { phase: '', motorTerm: mt, els: [], direct: false, unresolved: true };
+        const devs = new Set(nextEls.filter((e) => e.kind === 'powerPole').map((e) => e.device));
+        if (devs.size > 1) continue;
+        const vis = new Set(cur.visited);
+        vis.add(edge.to);
+        stack.push({ net: edge.to, els: nextEls, visited: vis });
       }
     }
-    power.push(col);
   }
+
+  // Tek fazlı motor iç modeli: ana sargı U, yardımcı sargı V + C + SA.
+  const singlePhaseMotor = singlePhase && rawPaths.some((p) => p.term === 'U' || p.term === 'V');
+  let aux: Schematic['aux'] | undefined;
+  const windMain: SchEl | null = singlePhaseMotor
+    ? { kind: 'winding', device: 'motor', key: 'motor.windU', t1: 'sup.U', t2: '', refIec: 'Ana Sargı', refAnsi: 'Ana Sargı', numIec: 'U' }
+    : null;
+  const windAux: SchEl | null = singlePhaseMotor
+    ? { kind: 'winding', device: 'motor', key: 'motor.windV', t1: 'sup.V', t2: '', refIec: 'Yardımcı Sargı', refAnsi: 'Yardımcı Sargı', numIec: 'V' }
+    : null;
+  const capEl: SchEl | null = singlePhaseMotor
+    ? { kind: 'capacitor', device: 'motor', key: 'motor.cap', t1: '', t2: '', refIec: 'C1-C2', refAnsi: 'C1-C2', numIec: 'C1-C2' }
+    : null;
+  const saEl: SchEl | null = singlePhaseMotor
+    ? { kind: 'saContact', device: 'motor', key: 'motor.sa', t1: '', t2: '', refIec: 'SA', refAnsi: 'SA', numIec: 'SA' }
+    : null;
+  if (windMain && windAux && capEl && saEl) {
+    cat.push(windMain, windAux, capEl, saEl);
+    aux = { winding: windMain, capacitor: capEl, saContact: saEl };
+  }
+
+  // Yolları kontaktöre göre grupla; aynı kontaktör + aynı motor ucunda kısa yol kalır.
+  const rawGroups = new Map<string, Map<'U' | 'V' | 'W', RawPath>>();
+  for (const p of rawPaths) {
+    const dev = p.els.find((e) => e.kind === 'powerPole')?.device ?? '';
+    if (!rawGroups.has(dev)) rawGroups.set(dev, new Map());
+    const cols = rawGroups.get(dev)!;
+    const prev = cols.get(p.term);
+    if (!prev || p.els.length < prev.els.length) cols.set(p.term, p);
+  }
+  const entries = [...rawGroups.entries()].filter(([, cols]) => cols.size > 0);
+  const numericDev = (dev: string) => {
+    const m = /^c(\d+)$/.exec(dev);
+    return m ? Number(m[1]) : 99;
+  };
+  // Üç fazlı geri yönde K1 düz (U←R, W←T), K2 ters (U←T, W←R): düz önce.
+  const fwdRank = (cols: Map<'U' | 'V' | 'W', RawPath>) => {
+    if (singlePhase) return 0;
+    const up = cols.get('U')?.phase;
+    const wp = cols.get('W')?.phase;
+    return up === 'R' && wp !== 'R' ? 0 : 1;
+  };
+  entries.sort((a, b) => fwdRank(a[1]) - fwdRank(b[1]) || numericDev(a[0]) - numericDev(b[0]));
+
+  const fusePowerEl = (term: string, gi: number): SchEl => ({
+    kind: 'fusePower',
+    device: 'F3',
+    key: entries.length > 1 ? `F3.${gi}.${term}` : `F3.${term}`,
+    t1: '',
+    t2: '',
+    refIec: 'F3',
+    refAnsi: 'e2',
+    numIec: '1-2',
+    virtual: true,
+  });
+
+  let singlePhaseFuseAssigned = false;
+  let singlePhaseHeaterKept = false;
+  for (let gi = 0; gi < entries.length; gi++) {
+    const [dev, colMap] = entries[gi];
+    const cols: PowerCol[] = [];
+    const pushSinglePhaseFuse = (els: SchEl[], term: string, rp: RawPath) => {
+      if (singlePhaseFuseAssigned || !cabled.has(`sup.${rp.phase}`)) return;
+      els.unshift(fusePowerEl(term, gi));
+      singlePhaseFuseAssigned = true;
+    };
+    for (const term of motorTerms) {
+      const rp = colMap.get(term);
+      if (!rp) continue;
+      const pole = rp.els.find((e) => e.kind === 'powerPole');
+      let els: SchEl[];
+      if (singlePhaseMotor) {
+        // Tek fazlı motor: sanal F3/F2 sigortası yalnız ilk besleme kolu için
+        // eklenir; çizim tüm kutupları tek sigortadan besler (TEMRİN 19/20).
+        if (gi === 0 && term === 'U') {
+          els = [...rp.els];
+          pushSinglePhaseFuse(els, term, rp);
+          if (windMain) els.push(windMain);
+        } else if (gi === 0 && term === 'V' && entries.length === 1) {
+          // Tek fazlı sürekli (TEMRİN 19): tek sigorta düğümünden tap; V kolu
+          // yalnız kutup + yardımcı sargı / kondansatör / santrifüj anahtar.
+          els = pole ? [pole] : [];
+          if (windAux) els.push(windAux);
+          if (capEl) els.push(capEl);
+          if (saEl) els.push(saEl);
+        } else if (gi === 0 && term === 'V') {
+          els = [...rp.els];
+          pushSinglePhaseFuse(els, term, rp);
+          if (windAux) els.push(windAux);
+          if (capEl) els.push(capEl);
+          if (saEl) els.push(saEl);
+        } else {
+          els = [...rp.els];
+          pushSinglePhaseFuse(els, term, rp);
+        }
+      } else {
+        els = [...rp.els];
+        if (cabled.has(`sup.${rp.phase}`)) els.unshift(fusePowerEl(term, gi));
+      }
+      // Tek fazlı motor: ortak termik ısıtıcı (e.m1) tüm kollarda tekrar
+      // etmez; modelde yalnız ilk karşılaşılan kolda kalır.
+      if (singlePhaseMotor) {
+        els = els.filter((e) => {
+          if (e.kind !== 'heater') return true;
+          if (singlePhaseHeaterKept) return false;
+          singlePhaseHeaterKept = true;
+          return true;
+        });
+      }
+      cols.push({ phase: rp.phase, motorTerm: term, els, direct: rp.els.length === 0, unresolved: false });
+    }
+    if (cols.length === 0) continue;
+    const firstPole = cols.flatMap((c) => c.els).find((e) => e.kind === 'powerPole');
+    const refIec = firstPole?.refIec ?? '';
+    const refAnsi =
+      singlePhaseMotor && entries.length > 1
+        ? gi === 0 ? 'I' : 'G'
+        : (firstPole?.refAnsi ?? 'M');
+    const kind: PowerGroup['kind'] =
+      entries.length <= 1 ? 'direct' : gi === 0 ? 'forward' : gi === 1 ? 'reverse' : 'direct';
+    for (const c of cols) for (const e of c.els) if (!e.virtual) powerKeys.add(e.key);
+    powerGroups.push({ contactor: dev, refIec, refAnsi, kind, cols });
+  }
+  if (windMain && windAux && capEl && saEl)
+    for (const e of [windMain, windAux, capEl, saEl]) powerKeys.add(e.key);
+
+  // Kablo bağlı olup yolu bulunamayan motor uçları boş kol olarak kalır.
+  const unresolvedCols: PowerCol[] = [];
+  for (const term of motorTerms) {
+    if (!cabled.has(`sup.${term}`)) continue;
+    if (!rawPaths.some((p) => p.term === term))
+      unresolvedCols.push({ phase: '', motorTerm: term, els: [], direct: false, unresolved: true });
+  }
+  if (unresolvedCols.length > 0) {
+    if (powerGroups.length === 0)
+      powerGroups.push({ contactor: '', refIec: '', refAnsi: 'M', kind: 'direct', cols: unresolvedCols });
+    else powerGroups[powerGroups.length - 1].cols.push(...unresolvedCols);
+  }
+  power.push(...(powerGroups[0]?.cols ?? []));
 
   /* --- kumanda tarafı --- */
   // Güçte kullanılan NO kutuplar kumandaya gizlenir; kumandada kullanılan
@@ -471,6 +656,10 @@ export function deriveSchematic(wires: WireLike[], opts?: { zrMode?: 'düz' | 't
     controlNeutralTerm,
     branches,
     power,
+    powerGroups: powerGroups.length > 0 ? powerGroups : undefined,
+    singlePhase,
+    zrMode,
+    aux,
     motor: power.length > 0,
     unresolved,
     elementCount,

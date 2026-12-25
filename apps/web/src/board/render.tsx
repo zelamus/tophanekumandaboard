@@ -443,7 +443,7 @@ function BreakerArt({ breakers }: { breakers: BreakerState }) {
       {[0, 1, 2].map((i) => pole(i, breakers.motor))}
       {pole(3, breakers.control)}
       {/* F3 ortak terminal barı + alt şerit (sanat) */}
-      <rect x={176.5} y={(breakers.motor ? B.yOn : B.yOff) + 32} width={69} height={8} rx={1.5} fill="#17171a" />
+      <rect x={176.5} y={(breakers.motor ? B.colY + 3 : B.yOff + 32)} width={69} height={8} rx={1.5} fill="#17171a" />
       <rect x={168} y={623} width={112} height={6} fill="#cfcfca" />
       <g className="clickable" onClick={(e) => { e.stopPropagation(); sfx.breaker(!breakers.motor); A.toggleBreaker('motor'); }}>
         <rect x={B.colX[0]} y={B.colY} width={76} height={B.colH} fill="transparent" />

@@ -10,8 +10,8 @@ import { A, getState } from '../store';
 import type { CoilState, SolveProbes } from './engine';
 
 const PROBES: SolveProbes = {
-  // R/S/T lambaları besleme uçlarını izler: paket açıkken yanar.
-  // F3 yalnız RST → e.m besleme yolunu ayrıca keser (aşağıdaki kablo filtresi).
+  // R/S/T lambaları besleme uçlarını izler: paket şalter VE F3 (motor kesicisi)
+  // birlikte açıkken yanar (RST kaynakları ikisine de bağlı, aşağıya bakın).
   indicators: { red: 'sup.R', green: 'sup.S', yellow: 'sup.T', ctrl: 'sup.Rc' },
   lamp5: ['sup.X', 'sup.X2'],
   ext: { yellow: 'ext.fazY', red: 'ext.fazR', green: 'ext.fazG', gnd: 'ext.gnd' },
@@ -119,8 +119,8 @@ export function useSimLoop(): void {
       last = t;
 
       // F3 açık değilken sup.R/S/T'ye değen HER öğrenci kablosu solve'a
-      // girmez: doğrudan R→U kablosu da motoru besleyemez. sup.R/S/T
-      // potansiyeli kaynaklardan gelir; lambalar canlı kalır.
+      // girmez: doğrudan R→U kablosu da motoru besleyemez. RST kaynakları
+      // da F3 kapalıyken verilmez; R/S/T lambaları paketle birlikte söner.
       const isRstWire = (w: { a: string; b: string }): boolean =>
         ['sup.R', 'sup.S', 'sup.T'].includes(w.a) || ['sup.R', 'sup.S', 'sup.T'].includes(w.b);
 
@@ -133,11 +133,13 @@ export function useSimLoop(): void {
         sources: (() => {
           // Paket şalter yalnız GÜÇ tarafını (R/S/T) keser; kumanda devresi
           // (Mp/X/X2 + F1 çıkışı Rc) paketten bağımsızdır. Acil stop basılıyken
-          // pano TAMAMEN beslemesiz kalır. F3 RST → e.m yolunu, F1 Rc'yi keser.
+          // pano TAMAMEN beslemesiz kalır. F3 RST kaynaklarını ve RST → e.m
+          // yolunu, F1 Rc'yi keser; R/S/T lambaları paket ve F3 birlikte
+          // açıkken yanar.
           const motorFeed = st.paket && !st.estop;
           const ctrlFeed = !st.estop;
           const list: { tid: string; pot: Pot }[] = [];
-          if (motorFeed) {
+          if (motorFeed && st.breakers.motor) {
             list.push({ tid: 'sup.R', pot: 'L1' }, { tid: 'sup.S', pot: 'L2' }, { tid: 'sup.T', pot: 'L3' });
           }
           if (ctrlFeed) {
