@@ -53,7 +53,7 @@ export function DevicePanel() {
         <div className="switchRow">
           <div className="switchInfo">
             <span className="switchLabel" id="sw-f3">F3 Motor Sigortası (3P)</span>
-            <span className="switchDesc" id="sw-f3-desc">400V 3-Fazlı ana motor beslemesi</span>
+            <span className="switchDesc" id="sw-f3-desc">400V 3-Fazlı ana motor beslemesi; R/S/T lambaları paket şalterle birlikte F3 açıkken yanar</span>
           </div>
           <button
             type="button"

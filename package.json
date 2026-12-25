@@ -13,7 +13,8 @@
     "start": "node apps/server/index.mjs",
     "video": "npm run studio -w apps/video",
     "video:render": "npm run render -w apps/video",
-    "video:gif": "npm run render:gif -w apps/video"
+    "video:gif": "npm run render:gif -w apps/video",
+    "test:schematic": "node scripts/check-schematic-wires.mjs"
   },
   "devDependencies": {
     "@puppeteer/browsers": "^3.2.6",
