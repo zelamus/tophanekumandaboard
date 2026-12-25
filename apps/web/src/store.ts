@@ -14,6 +14,8 @@ export interface SfxSetting {
   vol: number;
 }
 
+export type SchematicNorm = 'IEC' | 'ANSI';
+
 export interface SettingsShape {
   /** Kablo sarkması 0..100 — 0 düz hat, ~35 yumuşak, 100 tam asılı (eski 3 seçeneğin sürekli hali) */
   sag: number;
@@ -23,6 +25,12 @@ export interface SettingsShape {
   sfx: SfxSetting;
   /** 'system' düzenin tercihini izler (prefers-color-scheme) */
   theme: 'dark' | 'light' | 'system';
+  /** Arayüz ölçeği 0.8..1.4 — uygulama kabuğuna zoom olarak uygulanır */
+  uiScale: number;
+  /** Şema çizim normu (üst çubuktan seçilir) */
+  norm: SchematicNorm;
+  /** Güç uçlarına (R/S/T ve U/V/W) bağlı kabloları panoda gizle; kumanda R'si (Rc) etkilenmez */
+  hidePower: boolean;
 }
 
 export type ThemePref = SettingsShape['theme'];
@@ -79,6 +87,10 @@ export interface DocShape {
   presetId?: string | null;
   /** ayarlar (isteğe bağlı) — yükleme bunları kabul eder, eski kayıtlar bozulmaz */
   ayar?: Partial<SettingsShape>;
+  /** Devre adı (kayıtlı devre JSON'larında taşınır) */
+  name?: string;
+  /** Devre açıklaması (kayıtlı devre JSON'larında taşınır) */
+  description?: string;
 }
 
 export interface AppState {
@@ -125,7 +137,21 @@ const DEFAULT_SETTINGS: SettingsShape = {
   vurgula: true,
   sfx: { on: true, vol: 0.5 },
   theme: 'system',
+  uiScale: 1,
+  norm: 'IEC',
+  hidePower: false,
 };
+
+/** Arayüz ölçeğini güvenli aralığa indirger (0.8..1.4, %5 adımlı) */
+export function sanitizeUiScale(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return 1;
+  const clamped = Math.min(1.4, Math.max(0.8, v));
+  return Math.round(clamped * 20) / 20;
+}
+
+function sanitizeNorm(v: unknown): SchematicNorm {
+  return v === 'ANSI' ? 'ANSI' : 'IEC';
+}
 
 /** Kayıtlı temayı geçerli anahtar kelimeye indirger; eski kayıtlar bozulmaz */
 function sanitizeTheme(t: unknown): ThemePref {
@@ -161,6 +187,9 @@ function loadAyar(): SettingsShape {
       vurgula: j.vurgula !== false,
       sfx: { on: j.sfx?.on !== false, vol: typeof j.sfx?.vol === 'number' ? Math.min(1, Math.max(0, j.sfx.vol)) : 0.5 },
       theme: th,
+      uiScale: sanitizeUiScale(j.uiScale),
+      norm: sanitizeNorm(j.norm),
+      hidePower: j.hidePower === true,
     };
   } catch {
     applyTheme(resolveTheme(DEFAULT_SETTINGS.theme));
@@ -649,6 +678,9 @@ export const A = {
       theme: ayar.theme === 'dark' || ayar.theme === 'light' || ayar.theme === 'system'
         ? ayar.theme
         : state.settings.theme,
+      uiScale: typeof ayar.uiScale === 'number' ? sanitizeUiScale(ayar.uiScale) : state.settings.uiScale,
+      norm: sanitizeNorm(ayar.norm ?? state.settings.norm),
+      hidePower: typeof ayar.hidePower === 'boolean' ? ayar.hidePower : state.settings.hidePower,
     };
     patch({
       cables: (doc.cables ?? []).filter((c) => c && c.a && c.b),
@@ -678,7 +710,7 @@ export const A = {
     saveAyar(state.settings);
   },
 
-  exportDoc(): DocShape {
+  exportDoc(name?: string, description?: string): DocShape {
     return {
       v: 2,
       cables: state.cables,
@@ -690,6 +722,8 @@ export const A = {
       motorFaz: state.motorFaz,
       presetId: state.presetId,
       ayar: state.settings,
+      ...(name !== undefined ? { name } : {}),
+      ...(description !== undefined ? { description } : {}),
     };
   },
 };

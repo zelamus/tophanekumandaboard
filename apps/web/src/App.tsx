@@ -1,45 +1,60 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSimLoop } from './sim/useSim';
 import type { SimOutput } from './sim/model';
 import { Board } from './board/render';
 import { A, useStore, resolveTheme, applyTheme } from './store';
 import { sfx } from './audio/sfx';
 import { Header } from './ui/Header';
-import { Sidebar } from './ui/Sidebar';
 import { LiveSchematic } from './schematic/LiveSchematic';
-import { StatusBar } from './ui/StatusBar';
 import { MobileActionBar } from './ui/MobileActionBar';
 import { CanvasOverlay } from './ui/CanvasOverlay';
 import { ConfirmDialogHost, isConfirmActive } from './ui/confirm';
+import { SettingsDialog } from './ui/SettingsDialog';
+import { CircuitsDialog } from './ui/CircuitsDialog';
+import { Notifications, pushNotice, useSimNotices } from './ui/Notifications';
+import type { Notice, NoticeKind } from './ui/Notifications';
 
 export function App() {
   useSimLoop();
   const st = useStore();
-  // Tablet/telefonda çekmece kapalı başlar; masaüstünde açık (R1: tablet ilk yük perde)
-  const [sidebarOpen, setSidebarOpen] = useState(() => {
-    try {
-      return window.matchMedia('(min-width: 1025px)').matches;
-    } catch {
-      return true;
-    }
-  });
-  // Canlı şema paneli (LiveSchematic) kalıcıdır — menü değil, panonun solu.
-  // Dar ekranda CSS ile üst banta döner; kapatma durumu yok.
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [circuitsOpen, setCircuitsOpen] = useState(false);
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const timers = useRef(new Map<number, number>());
 
-  // Mobil çekmece odak yönetimi (R5 DeepSeek #8): açılışta etkin sekme odağı alır
-  useEffect(() => {
-    if (!sidebarOpen || window.innerWidth > 1024) return;
-    const id = window.setTimeout(() => {
-      document.querySelector<HTMLElement>('.appleSidebar [role="tab"][aria-selected="true"]')?.focus();
-    }, 30);
-    return () => window.clearTimeout(id);
-  }, [sidebarOpen]);
+  const dismiss = useCallback((id: number) => {
+    setNotices((list) => list.filter((n) => n.id !== id));
+    const t = timers.current.get(id);
+    if (t !== undefined) {
+      window.clearTimeout(t);
+      timers.current.delete(id);
+    }
+  }, []);
+
+  const notify = useCallback((kind: NoticeKind, text: string) => {
+    setNotices((list) => {
+      const next = pushNotice(list, kind, text);
+      const item = next[next.length - 1]!;
+      timers.current.set(item.id, window.setTimeout(() => dismiss(item.id), 4200));
+      return next;
+    });
+  }, [dismiss]);
+
+  useSimNotices(notify);
+
+  useEffect(() => () => {
+    timers.current.forEach((t) => window.clearTimeout(t));
+  }, []);
 
   // Tema özniteliğini documentElement üzerinde senkronize tut
-  // ('system' ayarı resolve edilir; applyTheme store'da da çağrılır — tek doğruluk burada)
   useEffect(() => {
     applyTheme(resolveTheme(st.settings.theme));
   }, [st.settings]);
+
+  // Arayüz ölçeği: kabuğun tamamına zoom uygular (pano vektörü de ölçeklenir)
+  useEffect(() => {
+    document.documentElement.style.setProperty('--ui-scale', String(st.settings.uiScale));
+  }, [st.settings.uiScale]);
 
   // System temasında düzen tercihi değişirse yeniden çöz
   useEffect(() => {
@@ -50,52 +65,26 @@ export function App() {
     return () => mq.removeEventListener?.('change', onChange);
   }, [st.settings.theme]);
 
-  // Klavye kısayolları: ESC, Delete, Ctrl+Z / Cmd+Z, Alt+B
+  // Klavye kısayolları: ESC, Delete, Ctrl+Z
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // Onay penceresi açıkken tüm global kısayollar sustu (duvar confirm.tsx'te,
-      // burada ikinci bir sürgü: R2 DeepSeek #1 — Delete modal arkasında pano değiştirmesin)
       if (isConfirmActive()) return;
-
       const target = e.target as HTMLElement | null;
       const isInput = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
-
       if (e.key === 'Escape') {
-        if (sidebarOpen && window.innerWidth <= 1024) {
-          setSidebarOpen(false);
-          // Klavyeyle kapanışta odağı açan düğmeye iade et (R5 DeepSeek #8)
-          window.requestAnimationFrame(() => {
-            document.querySelector<HTMLButtonElement>('button[aria-controls="inspector"]')?.focus();
-          });
-          return;
-        }
         A.cancelSel();
         return;
       }
-
-      // Alt+B / Option+B ile denetçi çubuğunu aç/kapat (AltGr = Alt+Ctrl, şişirmesin).
-      // KeyB via e.code: macOS Option+B bir "∫" üretir, key değeri 'b' olmaz (R3 DeepSeek #12)
-      if (e.altKey && !e.ctrlKey && (e.code === 'KeyB' || e.key.toLowerCase() === 'b')) {
-        e.preventDefault();
-        const next = !sidebarOpen;
-        setSidebarOpen(next);
-        return;
-      }
-
       if (isInput) return;
-
       if ((e.key === 'Delete' || e.key === 'Backspace') && st.selCable) {
         e.preventDefault();
         A.delSelected();
       }
-
-      // Geri al: ⌘Z / Ctrl+Z; AltGr+Z bir harf üretir, kısayolu ateşlemez (R2 GLM #9)
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         A.undo();
         return;
       }
-      // Yinele: ⌘⇧Z / Ctrl+Shift+Z veya Ctrl+Y
       if ((e.ctrlKey || e.metaKey) && !e.altKey && (
         (e.shiftKey && e.key.toLowerCase() === 'z') || (!e.shiftKey && e.key.toLowerCase() === 'y')
       )) {
@@ -104,22 +93,18 @@ export function App() {
         return;
       }
     };
-
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-    // sidebarOpen bağlaçta: Escape'in mobil çekmeceleri kapatması güncel durumu okur
-  }, [st.selCable, sidebarOpen]);
+  }, [st.selCable]);
 
-  // Ses Sentezi Olayları (kontaktör, röle, motor döngüsü, termik atma, kısa devre)
+  // Ses sentezi olayları (kontaktör, röle, motor, termik, kısa devre)
   const prevSim = useRef<SimOutput | null>(null);
   useEffect(() => {
     const sim = st.sim;
     const prev = prevSim.current;
     prevSim.current = sim;
-
     sfx.configure(st.settings.sfx.on, st.settings.sfx.vol);
     if (!sim || !prev) return;
-
     for (const k of ['c1', 'c2', 'c3', 'c4'] as const) {
       if (prev.dev.contactors[k] !== sim.dev.contactors[k]) {
         sfx.contactor(sim.dev.contactors[k]);
@@ -131,51 +116,25 @@ export function App() {
     if (prev.shorts.length === 0 && sim.shorts.length > 0) sfx.short();
   }, [st.sim, st.settings.sfx.on, st.settings.sfx.vol]);
 
-  const onToggleSidebar = () => {
-    const next = !sidebarOpen;
-    setSidebarOpen(next);
-  };
-
   return (
-    // sidebarOpen sınıfı masaüstü katlamayı sürer; ölü dark/light sınıfı kaldırıldı (R2 GLM #12)
-    <div className={`appContainer ${sidebarOpen ? 'sidebarOpen' : 'sidebarClosed'}`}>
-      {/* 1. Üst Apple macOS Navigasyon Çubuğu */}
-      <Header
-        sidebarOpen={sidebarOpen}
-        onToggleSidebar={onToggleSidebar}
-      />
+    <div className="appContainer" style={{ zoom: st.settings.uiScale }}>
+      <Header onOpenCircuits={() => setCircuitsOpen(true)} onOpenSettings={() => setSettingsOpen(true)} />
 
-      {/* 2. Ana Çalışma Alanı: Canlı Şema (sol, türetilmiş) + Pano + Denetçi Çubuğu (sağ) */}
       <div className="appBody">
-        <LiveSchematic />
         <main className="boardZone" role="main" aria-label="Eğitim Panosu">
-          {/* Pano SVG Katmanı (Birebir dokunulmaz!) */}
-          <Board />
-          {/* Yüzen Tuval Bilgi Katmanı */}
-          <CanvasOverlay />
+          <LiveSchematic />
+          <div className="boardWrap">
+            <Board />
+            <CanvasOverlay />
+          </div>
         </main>
-
-        {/* Apple macOS Denetçi / Yan Çubuk */}
-        <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-
-        {/* Mobil Karartma Perdesi — yalnız denetçi çekmecesi (≤1024) */}
-        {sidebarOpen && (
-          <div
-            className="sidebarBackdrop"
-            aria-hidden="true"
-            onClick={() => {
-              setSidebarOpen(false);
-              requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('button[aria-controls="inspector"]')?.focus());
-            }}
-          />
-        )}
       </div>
 
-      {/* 3. Alt Apple Donanım Teşhis & Durum Çubuğu */}
       <MobileActionBar />
-      <StatusBar />
+      <Notifications notices={notices} dismiss={dismiss} />
 
-      {/* Tehlikeli eylem onayları tüm app için tek noktada */}
+      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+      {circuitsOpen && <CircuitsDialog onClose={() => setCircuitsOpen(false)} />}
       <ConfirmDialogHost />
     </div>
   );

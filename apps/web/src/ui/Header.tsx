@@ -1,19 +1,9 @@
-import { A, useStore, resolveTheme } from '../store';
-import type { Mode } from '../store';
+import { CircuitBoard, Eye, EyeOff, RotateCcw, TriangleAlert, Trash2 } from 'lucide-react';
+import { A, useStore } from '../store';
+import type { Mode, SchematicNorm } from '../store';
 import { useRadioGroup } from './radioGroup';
 import { useScrollFade } from './scrollFade';
-import {
-  IconWire,
-  IconPan,
-  IconCut,
-  IconUndo,
-  IconRedo,
-  IconTrash,
-  IconSidebar,
-  IconSun,
-  IconMoon,
-  IconAlert,
-} from './Icons';
+import { IconCut, IconPan, IconRedo, IconSettings, IconUndo, IconWire } from './Icons';
 import { clearWiresWithConfirm } from './clearWires';
 import { sfx } from '../audio/sfx';
 
@@ -21,75 +11,42 @@ const COLORS: { c: string; name: string }[] = [
   { c: '#ff3b30', name: 'Kırmızı' },
   { c: '#1c1c1e', name: 'Siyah' },
   { c: '#007aff', name: 'Mavi' },
-  { c: '#ffcc00', name: 'Sarı' }, // L3 lambasının gerçek sarısı (R2: #ff9500 turuncu, "Sarı" etiketi değildi)
+  { c: '#ffcc00', name: 'Sarı' },
   { c: '#34c759', name: 'Yeşil' },
 ];
 
 const MODES: { m: Mode; label: string; icon: typeof IconWire; hint: string }[] = [
   { m: 'kablo', label: 'Kablo', icon: IconWire, hint: 'Kablo Çek — uca tıklayın, sonra diğer uca tıklayın' },
   { m: 'hareket', label: 'Taşı', icon: IconPan, hint: 'Yuva: yuvaya bağlı son kablonun ucunu eline alır · Kablo: imlece en yakın uç taşınır · Boş zemin/Esc: ucu geri koyar' },
-  { m: 'sil', label: 'Kablo Sil', icon: IconCut, hint: 'Kablo Sil — kaldırmak istediğiniz kabloya tıklayın' },
+  { m: 'sil', label: 'Sil', icon: IconCut, hint: 'Kablo Sil — kaldırmak istediğiniz kabloya tıklayın' },
 ];
 
-const THEME_ORDER: Array<'dark' | 'light' | 'system'> = ['system', 'light', 'dark'];
-const THEME_PREF_TR: Record<'dark' | 'light' | 'system', string> = { dark: 'Koyu', light: 'Açık', system: 'Sistem' };
-
 interface HeaderProps {
-  sidebarOpen: boolean;
-  onToggleSidebar: () => void;
+  onOpenCircuits: () => void;
+  onOpenSettings: () => void;
 }
 
-export function Header({ sidebarOpen, onToggleSidebar }: HeaderProps) {
+export function Header({ onOpenCircuits, onOpenSettings }: HeaderProps) {
   const st = useStore();
-  const sim = st.sim;
-  const pref = st.settings.theme;
-  const effective = resolveTheme(pref);
-
-  // APG radyo grupları: ok/Home/End + roving tabindex (R2 DeepSeek #10)
   const modeGroup = useRadioGroup<Mode>(['kablo', 'hareket', 'sil'], st.mode, (m) => A.setMode(m));
   const colorGroup = useRadioGroup(COLORS.map((c) => c.c), st.cableColor, (c) => A.setCableColor(c));
-
-  // ≤640'ta şerit gerçekten taşınca sağ-kenar fade ipucu verir (R5 GLM #2)
-  const headerCenterRef = useScrollFade<HTMLDivElement>();
-
-  const toggleMotorBreaker = () => {
-    sfx.breaker(!st.breakers.motor);
-    A.toggleBreaker('motor');
-  };
-
-  const toggleControlBreaker = () => {
-    sfx.breaker(!st.breakers.control);
-    A.toggleBreaker('control');
-  };
-
-  // Görünüm tam turu: system → açık → koyu → system (R3 DeepSeek: sistem tercihi
-  // tek tıkla ZATEN geri dönülebilir olmalıydı — kafa düğmesi bir yönlüydü)
-  const nextTheme = THEME_ORDER[(THEME_ORDER.indexOf(pref) + 1) % 3];
-  const appearanceTr = effective === 'light' ? 'Açık' : 'Koyu';
-  const cycleTheme = () => {
-    A.setTheme(nextTheme);
-  };
+  const normGroup = useRadioGroup<SchematicNorm>(['IEC', 'ANSI'], st.settings.norm, (n) => A.setSettings({ norm: n }));
+  const centerRef = useScrollFade<HTMLDivElement>();
 
   return (
     <header className="appHeader" role="banner">
-      {/* Sol: Logo ve Başlık */}
       <div className="headerLeft">
-        <div className="appBadge" aria-hidden="true">
+        <span className="appBadge" aria-hidden="true">
           <img src={`${import.meta.env.BASE_URL}tophane-logo.png`} alt="" />
-        </div>
-        <div className="appTitles">
-          <div className="appTitleRow">
-            <h1 className="appTitle">Tophane Kumanda</h1>
-            <span className="appVersionBadge">Siemens Lab</span>
-          </div>
-          <span className="appSub">Kumanda & Motor Kontrol Simülatörü</span>
-        </div>
+        </span>
+        <span className="appTitles">
+          <h1 className="appTitle">Tophane Kumanda Ve Kontrol Atölyesi</h1>
+          <span className="appSub">Kumanda &amp; Motor Kontrol Simülatörü</span>
+        </span>
       </div>
 
-      {/* Orta: Mod Seçici, Renkler ve Hızlı Araçlar */}
-      <div className="headerCenter" ref={headerCenterRef}>
-        {/* Mod Segmented Control */}
-        <div className="appleSegmented" role="radiogroup" aria-label="Çalışma Modu" ref={modeGroup.groupRef}>
+      <div className="headerCenter" ref={centerRef}>
+        <div className="appleSegmented" role="radiogroup" aria-label="Çalışma modu" ref={modeGroup.groupRef}>
           {MODES.map((item) => {
             const Icon = item.icon;
             const active = st.mode === item.m;
@@ -99,7 +56,7 @@ export function Header({ sidebarOpen, onToggleSidebar }: HeaderProps) {
                 type="button"
                 role="radio"
                 aria-checked={active}
-                aria-label={item.label} /* ≤960px'te metin gizlenir de bu isim kalır (R3 GLM #5 / DeepSeek #8) */
+                aria-label={item.label}
                 title={item.hint}
                 className={`segItem ${active ? 'active' : ''}`}
                 onClick={() => A.setMode(item.m)}
@@ -112,10 +69,9 @@ export function Header({ sidebarOpen, onToggleSidebar }: HeaderProps) {
           })}
         </div>
 
-        <div className="headerDivider" aria-hidden="true" />
+        <span className="headerDivider" aria-hidden="true" />
 
-        {/* Kablo Renk Paleti */}
-        <div className="colorPalette" role="radiogroup" aria-label="Kablo Rengi" ref={colorGroup.groupRef}>
+        <div className="colorPalette" role="radiogroup" aria-label="Kablo rengi" ref={colorGroup.groupRef}>
           {COLORS.map((c) => {
             const active = st.cableColor === c.c;
             return (
@@ -134,119 +90,74 @@ export function Header({ sidebarOpen, onToggleSidebar }: HeaderProps) {
             );
           })}
         </div>
-        <span className="colorName" aria-hidden="true">{COLORS.find(c=>c.c===st.cableColor)?.name}</span>
 
-        <div className="headerDivider" aria-hidden="true" />
+        <span className="headerDivider" aria-hidden="true" />
 
-        {/* Hızlı Eylemler: Geri Al, Yinele, Temizle */}
         <div className="quickActions">
-          <button
-            type="button"
-            className="appleButton iconOnly"
-            disabled={st.undoDepth === 0}
-            title="Son kablo işlemini geri al (Ctrl+Z / ⌘Z)"
-            aria-label="Son pano işlemini geri al"
-            onClick={() => A.undo()}
-          >
+          <button type="button" className="appleButton iconOnly" disabled={st.undoDepth === 0} title="Geri al (Ctrl+Z)" aria-label="Son pano işlemini geri al" onClick={() => A.undo()}>
             <IconUndo />
           </button>
-          <button
-            type="button"
-            className="appleButton iconOnly"
-            disabled={st.redoDepth === 0}
-            title="Geri alınmış işlemi yinele (Ctrl+Shift+Z / ⌘⇧Z veya Ctrl+Y)"
-            aria-label="Geri alınmış işlemi yinele"
-            onClick={() => A.redo()}
-          >
+          <button type="button" className="appleButton iconOnly" disabled={st.redoDepth === 0} title="Yinele (Ctrl+Shift+Z)" aria-label="Geri alınmış işlemi yinele" onClick={() => A.redo()}>
             <IconRedo />
           </button>
-          <button
-            type="button"
-            className="appleButton iconOnly danger"
-            disabled={st.cables.length === 0}
-            title="Panodaki tüm kabloları temizle"
-            aria-label="Tüm kabloları temizle"
-            onClick={() => void clearWiresWithConfirm()}
-          >
-            <IconTrash />
+          <button type="button" className="appleButton iconOnly danger" disabled={st.cables.length === 0} title="Tüm kabloları temizle" aria-label="Tüm kabloları temizle" onClick={() => void clearWiresWithConfirm()}>
+            <Trash2 size={16} aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      {/* Sağ: Sigortalar, Termik Hata ve Panel / Tema Düğmeleri */}
       <div className="headerRight">
-        {/* Sigorta Hızlı Toggles */}
-        <div className="breakerFastGroup" title="Pano ana sigortaları">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={st.breakers.motor}
-            className={`breakerPill ${st.breakers.motor ? 'active' : ''}`}
-            onClick={toggleMotorBreaker}
-            title="F3 — 3 Fazlı Motor Sigortası (3P 400V)"
-            aria-label={`F3 motor sigortası ${st.breakers.motor ? 'açık' : 'kapalı'}`}
-          >
-            <span className="dot" aria-hidden="true" />
-            <span className="lbl">F3 3P</span>
-            <span className="breakerState" aria-hidden="true">{st.breakers.motor ? 'Açık' : 'Kapalı'}</span>
-          </button>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={st.breakers.control}
-            className={`breakerPill ${st.breakers.control ? 'active' : ''}`}
-            onClick={toggleControlBreaker}
-            title="F1 — 1 Fazlı Kumanda Sigortası (1P 230V)"
-            aria-label={`F1 kumanda sigortası ${st.breakers.control ? 'açık' : 'kapalı'}`}
-          >
-            <span className="dot" aria-hidden="true" />
-            <span className="lbl">F1 1P</span>
-            <span className="breakerState" aria-hidden="true">{st.breakers.control ? 'Açık' : 'Kapalı'}</span>
-          </button>
-        </div>
-
-        {/* Termik Attı Uyarısı */}
         {!st.termikArmed && (
           <button
             type="button"
             className="termikAlertBadge"
-            title="Termik röle aşırı akım veya kısa devreyle attı. Sıfırlamak için tıklayın."
-            onClick={() => {
-              sfx.button(true);
-              A.termikArm();
-            }}
+            title="Termik röle attı. Sıfırlamak için tıklayın."
+            onClick={() => { sfx.button(true); A.termikArm(); }}
           >
-            <IconAlert className="alertIcon" />
-            <span>Termik Attı · Sıfırla</span>
+            <TriangleAlert size={14} aria-hidden="true" />
+            <span>Termik Attı</span>
+            <RotateCcw size={13} aria-hidden="true" />
           </button>
         )}
 
-        <div className="headerDivider" aria-hidden="true" />
+        <div className="appleSegmented small topbarNorm" role="radiogroup" aria-label="Şema normu" ref={normGroup.groupRef}>
+          {(['IEC', 'ANSI'] as SchematicNorm[]).map((n) => (
+            <button
+              key={n}
+              type="button"
+              role="radio"
+              aria-checked={st.settings.norm === n}
+              className={`segItem ${st.settings.norm === n ? 'active' : ''}`}
+              onClick={() => A.setSettings({ norm: n })}
+              {...normGroup.itemProps(n)}
+            >
+              <span className="segText">{n}</span>
+            </button>
+          ))}
+        </div>
 
-        {/* Tema Değiştirici */}
         <button
           type="button"
-          className="appleButton iconOnly labeled"
-          title={`Görünüm: ${pref === 'system' ? `Sistem (${appearanceTr})` : THEME_PREF_TR[pref]} — tıkla: ${THEME_PREF_TR[nextTheme]} yapar`}
-          // Ekran okuyucu ETKİLİ görünümü ve sıradaki durumun duyarsın (R2 Nemotron / R3 DeepSeek)
-          aria-label={`Görünüm — şu an ${appearanceTr}${pref === 'system' ? ' (Sistem tercihi)' : ''}, tıkla: ${THEME_PREF_TR[nextTheme]} yapar`}
-          onClick={cycleTheme}
+          role="switch"
+          aria-checked={st.settings.hidePower}
+          className={`appleButton iconOnly labeled topbarToggle ${st.settings.hidePower ? 'active' : ''}`}
+          title="R/S/T ve U/V/W uçlarına bağlı güç kablolarını gizle (kumanda Rc etkilenmez)"
+          aria-label="R S T ve U V W güç kablolarını gizle"
+          onClick={() => A.setSettings({ hidePower: !st.settings.hidePower })}
         >
-          {effective === 'light' ? <IconSun /> : <IconMoon />}
-          <span className="headerBtnLabel" aria-hidden="true">{appearanceTr}</span>
+          {st.settings.hidePower ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+          <span className="headerBtnLabel">RST·UVW</span>
         </button>
 
-        {/* Kenar Çubuğu (Inspector) Aç/Kapa — masaüstünde gerçek katlama (R2 DeepSeek #2) */}
-        <button
-          type="button"
-          className={`appleButton iconOnly ${sidebarOpen ? 'active' : ''}`}
-          title="Denetçi Panelini Aç / Kapat"
-          aria-label="Denetçi Paneli"
-          aria-expanded={sidebarOpen}
-          aria-controls="inspector"
-          onClick={onToggleSidebar}
-        >
-          <IconSidebar />
+        <span className="headerDivider" aria-hidden="true" />
+
+        <button type="button" className="appleButton iconOnly labeled" onClick={onOpenCircuits} title="Devreler — temrinler ve kayıtlarınız" aria-label="Devreler penceresini aç">
+          <CircuitBoard size={16} aria-hidden="true" />
+          <span className="headerBtnLabel">Devreler</span>
+        </button>
+        <button type="button" className="appleButton iconOnly labeled settingsBtn" onClick={onOpenSettings} title="Ayarlar" aria-label="Ayarlar penceresini aç">
+          <IconSettings />
+          <span className="headerBtnLabel">Ayarlar</span>
         </button>
       </div>
     </header>

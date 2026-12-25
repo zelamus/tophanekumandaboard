@@ -8,7 +8,6 @@ import { IconUndo, IconRedo, IconTrash } from './Icons';
 
 export function MobileActionBar() {
   const st = useStore();
-  if (st.undoDepth === 0 && st.redoDepth === 0 && st.cables.length === 0) return null;
 
   const handleClearWires = () => clearWiresWithConfirm();
 
