@@ -1,3 +1,4 @@
+import { Cable } from 'lucide-react';
 import { A, useStore } from '../store';
 import { IconTrash } from './Icons';
 
@@ -6,10 +7,8 @@ export function CanvasOverlay() {
   const cableCount = st.cables.length;
 
   return (
-    <div className="canvasOverlay">
-      {/* Sol Alt / Sol Üst: Kablo Sayacı ve İpuçları */}
-      <div className="canvasFloatingPill left">
-        <span className="pillDot" />
+    <div className="statusChip">
+        <Cable size={14} aria-hidden="true" />
         <span className="pillText">{cableCount} Kablo Bağlı</span>
         {st.selCable && (
           <>
@@ -27,17 +26,6 @@ export function CanvasOverlay() {
             </button>
           </>
         )}
-      </div>
-
-      {/* Sağ Alt: Gezinme İpucu — metin işaretçi türüne göre (R4 DeepSeek #10) */}
-      <div className="canvasFloatingPill right">
-        <span className="pillHint hintFine">
-          <kbd>Tekerlek</kbd> Yakınlaştır · <kbd>Sürükle</kbd> Kaydır · <kbd>Shift</kbd> Zincir
-        </span>
-        <span className="pillHint hintCoarse">
-          <kbd>İki parmak</kbd> Yakınlaştır · <kbd>Kaydır</kbd> Taşı
-        </span>
-      </div>
     </div>
   );
 }

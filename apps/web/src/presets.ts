@@ -147,7 +147,7 @@ const TEK_ISIK_SEM: SemSatir[] = [
 export const PRESETS: Preset[] = [
   {
     id: 't4',
-    name: 'TEMRİN 4 — İkaz Lambası (S0 × H1)',
+    name: 'ÇEŞİTLİ BUTON UYGULAMALARI',
     gorsel: 'Görsel 1.40.1 (s.45)',
     kisa: 'b1 (S0) durdur butonuyla harici kırmızı lamba (H1) yanar; S0 basılıyken lamba söner.',
     aciklama: [
@@ -178,7 +178,7 @@ export const PRESETS: Preset[] = [
   },
   {
     id: 't5',
-    name: 'TEMRİN 5 — Bastıkça Çalıştırmalı (S1 × K1)',
+    name: 'ÜÇ FAZLI ASENKRON MOTORUN KESİK ÇALIŞTIRILMASI',
     gorsel: 'Görsel 1.42 (s.47)',
     kisa: 'b2 (S1) basılıyken motor çalışır (mühürleme yok); H1 kırmızı = durdu, H2 yeşil = çalışıyor.',
     aciklama: [
@@ -223,7 +223,7 @@ export const PRESETS: Preset[] = [
   },
   {
     id: 't6',
-    name: 'TEMRİN 6 — Mühürlemeli Sürekli Çalıştırma',
+    name: 'ÜÇ FAZLI ASENKRON MOTORUN SÜREKLİ ÇALIŞTIRILMASI',
     gorsel: 'Görsel 1.44 (s.49)',
     kisa: 'b2 (S1) ile başlatılır; c1.m1 mühürleme kontağı sürekli çalışmayı sağlar; b1 (S0) ile durur.',
     aciklama: [
@@ -276,7 +276,7 @@ export const PRESETS: Preset[] = [
   },
   {
     id: 't7',
-    name: 'TEMRİN 7 — Kesik ve Sürekli Çalıştırma',
+    name: 'ÜÇ FAZLI ASENKRON MOTORUN KESİK VE SÜREKLİ ÇALIŞTIRILMASI',
     gorsel: 'Görsel 1.46 (s.51)',
     kisa: 'b4 yeşil (S1 jog) basılıyken kesik çalışma; b2 (S2 start) ile mühürlemeli sürekli çalışma; b1 (S0) durdurur.',
     aciklama: [
@@ -348,7 +348,7 @@ export const PRESETS: Preset[] = [
   },
   {
     id: 't8',
-    name: 'TEMRİN 8 — İki Merkezden Kumanda',
+    name: 'ÜÇ FAZLI ASENKRON MOTORUN FARKLI KUMANDA MERKEZLERİNDEN KONTROLÜ',
     gorsel: 'Görsel 1.48 (s.53)',
     kisa: 'İki merkez: b1+b3 kırmızı durdur (S1/S2 seri NC), b2+b4 yeşil başlat (S3/S4 paralel NO), m1 mühürler.',
     aciklama: [
@@ -409,7 +409,7 @@ export const PRESETS: Preset[] = [
   },
   {
     id: 't10',
-    name: 'TEMRİN 10 — Devir Yönü (Elektriksel Kilit)',
+    name: 'ÜÇ FAZLI ASENKRON MOTORUN DEVİR YÖNÜNÜN DEĞİŞTİRİLMESİ (ELEKTRİKSEL KİLİTLEMELİ)',
     gorsel: 'Görsel 1.52 (s.57)',
     kisa: 'b2 ileri K1, b4 yeşil geri K2 çalıştırır; karşılıklı NC kontaklar iki kontaktörü kilitler. b1 durdurur.',
     aciklama: [
@@ -519,7 +519,7 @@ export const PRESETS: Preset[] = [
   },
   {
     id: 't11',
-    name: 'TEMRİN 11 — Devir Yönü (Butonsal Kilit)',
+    name: 'ÜÇ FAZLI ASENKRON MOTORUN DEVİR YÖNÜNÜN DEĞİŞTİRİLMESİ (BUTONSAL KİLİTLEMELİ)',
     gorsel: 'Görsel 1.54 (s.59)',
     kisa: 'İleri/geri jogları NC bloklarıyla birbirinin yolunu keser; diğer joga basınca yön anında değişir.',
     aciklama: [
@@ -611,7 +611,7 @@ export const PRESETS: Preset[] = [
   },
   {
     id: 't13',
-    name: 'TEMRİN 13 — Düz Zaman Rölesi ile Durdurma',
+    name: 'ÜÇ FAZLI ASENKRON MOTORUN ZAMAN AYARLI DURDURULMASI (DÜZ ZAMAN RÖLELİ)',
     gorsel: 'Görsel 1.57 (s.63)',
     kisa: 'b2 başlatır; ZR (d2, düz 10 sn) sayar, dolunca NC kontağı K1’i düşürür. b1 ile süre beklemeden durur.',
     aciklama: [
@@ -669,7 +669,7 @@ export const PRESETS: Preset[] = [
   },
   {
     id: 't15',
-    name: 'TEMRİN 15 — Sınır Anahtarı ile Yön Değiştirme',
+    name: 'ÜÇ FAZLI ASENKRON MOTORUN DEVİR YÖNÜNÜN SINIR ANAHTARIYLA DEĞİŞTİRİLMESİ',
     gorsel: 'Görsel 1.61 (s.67)',
     kisa: 'b2 ileri / b4 yeşil geri başlatır; sınır butonu b3 kırmızı (ve d1 röle) uç konuma gelince motoru durdurur.',
     aciklama: [
@@ -763,7 +763,7 @@ export const PRESETS: Preset[] = [
   },
   {
     id: 't16',
-    name: 'TEMRİN 16 — Bir Butonla Çalıştır/Durdur',
+    name: 'ÜÇ FAZLI ASENKRON MOTORUN BİR BUTONLA ÇALIŞTIRILIP DURDURULMASI',
     gorsel: 'Görsel 1.63 (s.69)',
     kisa: 'Tek buton b2: ilk basışta K1→K3 motoru çalıştırır; ikinci basışta K2 her şeyi düşürür.',
     aciklama: [
@@ -862,7 +862,7 @@ export const PRESETS: Preset[] = [
   },
   {
     id: 't19',
-    name: 'TEMRİN 19 — Bir Fazlı Motor (Sürekli)',
+    name: 'BİR FAZLI, YARDIMCI SARGILI ASENKRON MOTORUN SÜREKLİ ÇALIŞTIRILMASI',
     gorsel: 'Görsel 1.68 (s.76)',
     kisa: 'Bir fazlı yardımcı sargılı motor: ana sargı U, yardımcı sargı V (C+SA iç model), ortak N W’den.',
     aciklama: [
@@ -918,7 +918,7 @@ export const PRESETS: Preset[] = [
   },
   {
     id: 't20',
-    name: 'TEMRİN 20 — Bir Fazlı Motor (Yön Değiştirme)',
+    name: 'BİR FAZLI, YARDIMCI SARGILI ASENKRON MOTORUN DEVİR YÖNÜNÜN DEĞİŞTİRİLMESİ',
     gorsel: 'Görsel 1.70 (s.78)',
     kisa: 'Ana sargı sabit; yardımcı sargı akım yönü K1/K2 ile değişir: K1 ileri, K2 geri. Elektriksel kilitli.',
     aciklama: [

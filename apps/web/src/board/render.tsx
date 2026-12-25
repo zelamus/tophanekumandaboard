@@ -14,6 +14,9 @@ import type { BreakerState, Cable, Carry } from '../store';
 import type { SimOutput } from '../sim/model';
 import { sfx } from '../audio/sfx';
 
+/** Üst çubuktan gizlenebilen güç uçları — kumanda fazı sup.Rc bilerek listede yok */
+const POWER_FEED_TERMALS = new Set(['sup.R', 'sup.S', 'sup.T', 'sup.U', 'sup.V', 'sup.W']);
+
 /** Hex rengi karart / aydınlat (k: -1..1) */
 function shade(hex: string, k: number): string {
   const n = parseInt(hex.slice(1), 16);
@@ -1129,9 +1132,11 @@ export function Board() {
       {/* harici sinyal lambası (temel katman — düğler en üstte kalır) */}
       <ExtLamp sim={sim} />
 
-      {/* kablolar */}
+      {/* kablolar — güç ucu (R/S/T, U/V/W) kabloları istenirse görsel gizlenir; simülasyon gizlenmez */}
       <Cables
-        cables={st.cables}
+        cables={st.settings.hidePower
+          ? st.cables.filter((c) => !POWER_FEED_TERMALS.has(c.a) && !POWER_FEED_TERMALS.has(c.b))
+          : st.cables}
         sag={st.settings.sag}
         focusId={st.settings.vurgula ? (hoverId ?? st.selCable) : null}
         selId={st.selCable}
