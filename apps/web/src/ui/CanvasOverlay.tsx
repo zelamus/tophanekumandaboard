@@ -7,8 +7,7 @@ export function CanvasOverlay() {
   const cableCount = st.cables.length;
 
   return (
-    <div className="canvasOverlay">
-      <div className="canvasFloatingPill left">
+    <div className="statusChip">
         <Cable size={14} aria-hidden="true" />
         <span className="pillText">{cableCount} Kablo Bağlı</span>
         {st.selCable && (
@@ -27,7 +26,6 @@ export function CanvasOverlay() {
             </button>
           </>
         )}
-      </div>
     </div>
   );
 }

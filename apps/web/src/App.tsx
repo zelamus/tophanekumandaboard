@@ -122,10 +122,9 @@ export function App() {
 
       <div className="appBody">
         <main className="boardZone" role="main" aria-label="Eğitim Panosu">
-          <LiveSchematic />
+          <LiveSchematic onOpenCircuits={() => setCircuitsOpen(true)} statusChip={<CanvasOverlay />} />
           <div className="boardWrap">
             <Board />
-            <CanvasOverlay />
           </div>
         </main>
       </div>

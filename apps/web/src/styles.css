@@ -36,8 +36,8 @@
   --border-strong: rgba(255, 255, 255, 0.2);
   --separator: rgba(255, 255, 255, 0.08);
   --text: #f4f4f6;
-  --text-2: #b4b4be;
-  --muted: #8e8e99;
+  --text-2: #bcbcc6;
+  --muted: #a2a2ae;
   --accent: #5ea2ff;
   --accent-hover: #84bcff;
   --accent-fill: #2f7de1;
@@ -2435,7 +2435,45 @@ kbd {
   display: flex;
   flex-direction: column;
   background: transparent;
+  border-right: 1px solid rgba(23, 35, 60, 0.22);
   padding: 14px 10px 10px 16px;
+}
+
+.statusChip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  align-self: flex-start;
+  background: var(--pill-bg);
+  backdrop-filter: blur(12px) saturate(1.1);
+  -webkit-backdrop-filter: blur(12px) saturate(1.1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-4);
+  padding: 6px 10px;
+  box-shadow: var(--shadow-2);
+  font-size: 12px;
+  color: var(--text-2);
+  margin-bottom: 8px;
+  max-width: 100%;
+}
+
+.glyphEmptyBox {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 4px 0;
+}
+
+.glyphLoadBtn {
+  background: rgba(255, 255, 255, 0.55);
+  border-color: rgba(23, 35, 60, 0.4);
+  color: #17233c;
+}
+
+.glyphLoadBtn:hover {
+  background: rgba(255, 255, 255, 0.8);
+  border-color: rgba(23, 35, 60, 0.6);
 }
 
 .glyphViewport {
@@ -2686,7 +2724,7 @@ kbd {
 .dialogBackdrop {
   position: fixed;
   inset: 0;
-  background: rgba(4, 8, 18, 0.55);
+  background: rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(3px);
   -webkit-backdrop-filter: blur(3px);
   z-index: 110;
@@ -2746,6 +2784,8 @@ kbd {
   min-height: 0;
   scrollbar-width: auto;
   scrollbar-color: var(--muted) transparent;
+  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 22px), transparent 100%);
+  mask-image: linear-gradient(to bottom, black calc(100% - 22px), transparent 100%);
 }
 
 .dialogBody::-webkit-scrollbar { width: 9px; }
@@ -3053,27 +3093,32 @@ kbd {
   .noticeItem, .dialogBackdrop, .dialogPanel { animation: none; }
 }
 
-/* Mobil üst çubuk: tek satır, yatay kaydırılır — pano alanı yutulmaz */
+/* Mobil üst çubuk: iki satır — birincide marka + Devreler/Ayarlar, ikincide araçlar */
 @media (max-width: 640px) {
   .appHeader {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    height: calc(var(--header-height) + env(safe-area-inset-top, 0px));
-    padding: 0 8px 0 8px;
-    padding-top: env(safe-area-inset-top, 0px);
-    gap: 8px;
+    flex-wrap: wrap;
+    height: auto;
+    min-height: calc(var(--header-height) + env(safe-area-inset-top, 0px));
+    padding: 6px 8px 8px;
+    padding-top: calc(6px + env(safe-area-inset-top, 0px));
+    row-gap: 6px;
   }
-  .appHeader::-webkit-scrollbar { display: none; }
-  .headerLeft { flex: none; }
-  .headerCenter { flex: none; overflow: visible; order: initial; }
-  .headerRight { flex: none; margin-left: 0; order: initial; }
+  .headerLeft { flex: 1 1 auto; min-width: 0; order: 1; }
+  .headerRight { order: 2; flex: none; }
+  .headerCenter { order: 3; flex: 1 1 100%; overflow-x: auto; scrollbar-width: none; }
+  .headerCenter::-webkit-scrollbar { display: none; }
   .appTitle {
-    max-width: 132px;
+    max-width: 38vw;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .noticeStack { top: calc(var(--header-height) + env(safe-area-inset-top, 0px) + 8px); }
+  .headerRight .headerBtnLabel { display: inline; }
+  .noticeStack {
+    top: calc(var(--header-height) * 2 + env(safe-area-inset-top, 0px) + 12px);
+    left: 8px;
+    right: 8px;
+    max-width: none;
+  }
 }
 
 /* ================================================================

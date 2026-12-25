@@ -13,7 +13,7 @@ const MIN_Z = 0.4;
 const MAX_Z = 4;
 const clampZ = (z: number) => Math.min(MAX_Z, Math.max(MIN_Z, z));
 
-export function LiveSchematic() {
+export function LiveSchematic({ onOpenCircuits, statusChip }: { onOpenCircuits: () => void; statusChip: React.ReactNode }) {
   const st = useStore();
   const [view, setView] = useState<View>({ z: 1, x: 0, y: 0 });
   const drag = useRef<{ on: boolean; px: number; py: number; ox: number; oy: number } | null>(null);
@@ -80,15 +80,21 @@ export function LiveSchematic() {
           {hasDrawing ? (
             <SchematicDrawing sch={sch} norm={st.settings.norm} />
           ) : (
-            <p className="glyphEmpty">
-              {emptyBoard
-                ? 'Kablo yok. Panoya kablo çekin, şema burada belirecektir.'
-                : 'Bağlantılar henüz çizilebilir bir yol oluşturmuyor. Kabloları tamamlayın.'}
-            </p>
+            <div className="glyphEmptyBox">
+              <p className="glyphEmpty">
+                {emptyBoard
+                  ? 'Kablo yok. Panoya kablo çekin, şema burada belirecektir.'
+                  : 'Bağlantılar henüz çizilebilir bir yol oluşturmuyor. Kabloları tamamlayın.'}
+              </p>
+              <button type="button" className="appleButton glyphLoadBtn" onClick={onOpenCircuits}>
+                Devreler’den yükle
+              </button>
+            </div>
           )}
         </div>
       </div>
       <div className="glyphFoot">
+        {statusChip}
         {sch.unresolved.length > 0 && (
           <p className="glyphWarn">Şemaya yerleşmeyen eleman: {sch.unresolved.map((e) => e.key).join(', ')}</p>
         )}
