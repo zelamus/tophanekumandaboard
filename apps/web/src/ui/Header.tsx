@@ -3,7 +3,7 @@ import { A, useStore } from '../store';
 import type { Mode, SchematicNorm } from '../store';
 import { useRadioGroup } from './radioGroup';
 import { useScrollFade } from './scrollFade';
-import { IconCut, IconPan, IconRedo, IconSettings, IconUndo, IconWire } from './Icons';
+import { IconBolt, IconCut, IconPan, IconRedo, IconSettings, IconUndo, IconWire } from './Icons';
 import { clearWiresWithConfirm } from './clearWires';
 import { sfx } from '../audio/sfx';
 
@@ -107,6 +107,20 @@ export function Header({ onOpenCircuits, onOpenSettings }: HeaderProps) {
       </div>
 
       <div className="headerRight">
+        {/* Akım Görünümü Toggle — mor akım katmanı */}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={st.currentView}
+          aria-label="Akım görünümü"
+          className={`breakerPill currentToggle ${st.currentView ? 'active' : ''}`}
+          onClick={() => A.setCurrentView(!st.currentView)}
+          title="Akım görünümü — kablo ve bileşenleri akıma göre mor gösterir"
+        >
+          <IconBolt />
+          <span className="lbl">Akım</span>
+        </button>
+
         {!st.termikArmed && (
           <button
             type="button"

@@ -8,6 +8,7 @@ import { RelayEngine } from './engine';
 import type { ContactEdge, Pot } from './model';
 import { A, getState } from '../store';
 import type { CoilState, SolveProbes } from './engine';
+import { solveAnalog } from './analog';
 
 const PROBES: SolveProbes = {
   // R/S/T lambaları besleme uçlarını izler: paket şalter VE F3 (motor kesicisi)
@@ -154,6 +155,17 @@ export function useSimLoop(): void {
         probes: PROBES,
       });
 
+      out.analog = solveAnalog({
+        cables: st.cables.filter((w) => st.breakers.motor || !isRstWire(w)),
+        pressed: st.pressed,
+        breakers: st.breakers,
+        paket: st.paket,
+        estop: st.estop,
+        termikArmed: st.termikArmed,
+        dev: out.dev,
+        motorMode: st.motorFaz,
+      });
+
       // kısa devre akımı termik ana kutbundan geçtiyse termik hemen atar
       if (out.shortsThroughE.length > 0 && st.termikArmed) A.termikTrip();
 
@@ -179,6 +191,12 @@ export function useSimLoop(): void {
         out.shorts.length,
         out.unstable,
         potKey,
+        out.analog
+          ? Object.keys(out.analog.cables)
+              .sort()
+              .map((id) => `${id}:${out.analog!.cables[id]!.amps.toFixed(3)}`)
+              .join('|')
+          : '',
       ].join(',');
       if (sig !== sigRef.current) {
         sigRef.current = sig;

@@ -6,12 +6,15 @@
 // en sonda çizilir.
 
 import { Fragment, useEffect, useRef, useState } from 'react';
-import type { ReactNode, RefObject } from 'react';
+import type { CSSProperties, ReactNode, RefObject } from 'react';
 import * as G from './geometry';
 import type { SocketDef } from './geometry';
 import { A, useStore } from '../store';
 import type { BreakerState, Cable, Carry } from '../store';
-import type { SimOutput } from '../sim/model';
+import type { AnalogOutput, AnalogReading, SimOutput } from '../sim/model';
+import { CURRENT_MAX_AMPS, currentShade } from '../sim/analog';
+import { CurrentTooltip, fmtA, fmtV, fmtW } from '../ui/CurrentTooltip';
+import type { CurrentTooltipExtra } from '../ui/CurrentTooltip';
 import { sfx } from '../audio/sfx';
 
 /** Üst çubuktan gizlenebilen güç uçları — kumanda fazı sup.Rc bilerek listede yok */
@@ -24,6 +27,68 @@ function shade(hex: string, k: number): string {
   const f = (v: number) => Math.max(0, Math.min(255, Math.round(k >= 0 ? v + (255 - v) * k : v * (1 + k))));
   return `rgb(${f(r)},${f(g)},${f(b)})`;
 }
+
+/* ================================================================
+   akım görünümü — bileşen başlıkları, grup yardımları, halo
+   ================================================================ */
+
+/** Akımın sıfırdan sayılma eşiği (A) — üstünde mor baskın olur */
+const AMP_EPS = 0.005;
+
+/** hover ipucu olayları — akım kapalıyken boş nesne döner (davranış aynı) */
+interface TipProps {
+  onPointerEnter?: (e: React.PointerEvent) => void;
+  onPointerMove?: (e: React.PointerEvent) => void;
+  onPointerLeave?: () => void;
+}
+
+/** sanat katmanlarına taşınan akım bağlamı */
+interface CurProps {
+  on: boolean;
+  shadeOf: (key: string) => string | null;
+  tip: (key: string) => TipProps;
+}
+
+/** etkin bileşenin grup stili — renk + --cur değişkeni */
+function curStyle(sh: string | null): CSSProperties | undefined {
+  return sh ? ({ color: sh, '--cur': sh } as CSSProperties) : undefined;
+}
+
+/** etkin bileşenin ardındaki mor hale dikdörtgeni */
+function CurHalo({ x, y, width, height, shade: sh }: { x: number; y: number; width: number; height: number; shade: string }) {
+  return (
+    <rect x={x} y={y} width={width} height={height} rx={8}
+      fill={sh} fillOpacity={0.16} stroke={sh} strokeWidth={2} pointerEvents="none" />
+  );
+}
+
+/** bileşen anahtarları için Türkçe başlıklar */
+const COMPONENT_TITLES: Record<string, string> = {
+  lampRed: 'H1 Kırmızı Lamba',
+  lampGreen: 'H2 Yeşil Lamba',
+  lampYellow: 'H3 Sarı Lamba',
+  lampCtrl: 'H4 Kumanda Lambası',
+  lampWhite: 'H5 Beyaz Lamba',
+  extRed: 'Harici Kırmızı Lamba',
+  extGreen: 'Harici Yeşil Lamba',
+  extYellow: 'Harici Sarı Lamba',
+  devC1: 'C1 Kontaktör',
+  devC2: 'C2 Kontaktör',
+  devC3: 'C3 Kontaktör',
+  devC4: 'C4 Kontaktör',
+  devD1: 'D1 Rölesi',
+  devD2: 'D2 Zaman Rölesi (ZR)',
+  termik: 'E Termik Röle',
+  breakerMotor: 'F3 Motor Sigortası',
+  breakerControl: 'F1 Kumanda Sigortası',
+  paket: 'Paket Şalter',
+  estop: 'Acil Stop',
+  motor: 'Motor',
+  btnB1: 'B1 Butonu',
+  btnB2: 'B2 Butonu',
+  btnB3: 'B3 Butonu',
+  btnB4: 'B4 Butonu',
+};
 
 /* ================================================================
    sanat sembolleri — ek HTML'deki defs bloğu (soket düğleri strip edildi,
@@ -164,9 +229,9 @@ function ArtDefs(): ReactNode {
    soket (düğ) çizimi — interaktif katman
    ================================================================ */
 
-interface KnobProps { s: SocketDef; selected?: boolean; ring?: boolean; snapP?: boolean; }
+interface KnobProps { s: SocketDef; selected?: boolean; ring?: boolean; snapP?: boolean; hideTitle?: boolean; }
 
-function Knob({ s, selected, ring, snapP }: KnobProps) {
+function Knob({ s, selected, ring, snapP, hideTitle }: KnobProps) {
   const r = s.r ?? G.R_KNOB;
   // güç yakalama: hedef çevresinde geniş görünmez vurma alanı — imleç yakınsa
   // uzaktan tık da uca düşer (snap)
@@ -188,7 +253,7 @@ function Knob({ s, selected, ring, snapP }: KnobProps) {
       {selected && <circle cx={s.x} cy={s.y} r={r + 5} fill="none" stroke="#8a6d1f" strokeWidth={2.4} />}
       {ring && !selected && <circle cx={s.x} cy={s.y} r={r + 6.5} fill="none" className="endRing" />}
       {snapP && <circle cx={s.x} cy={s.y} r={r + 10} fill="none" className="snapRing" />}
-      <title>{G.socketTitle(s.id)}{snapP ? ' — yakalandı' : ''}</title>
+      {!hideTitle && <title>{G.socketTitle(s.id)}{snapP ? ' — yakalandı' : ''}</title>}
     </g>
   );
 }
@@ -234,7 +299,7 @@ export interface CablesApi {
   update: (p: { x: number; y: number }) => void;
 }
 
-function Cables({ cables, sag, focusId, selId, carry, draft, onHover, apiRef, devFocus }: {
+function Cables({ cables, sag, focusId, selId, carry, draft, onHover, apiRef, devFocus, currentView, akimAnim, analog, onCableTip }: {
   cables: Cable[];
   sag: number;
   focusId: string | null;
@@ -246,6 +311,11 @@ function Cables({ cables, sag, focusId, selId, carry, draft, onHover, apiRef, de
   draft: { from: string; snap: string | null; color: string; güç: boolean } | null;
   onHover: (id: string | null) => void;
   apiRef: RefObject<CablesApi | null>;
+  /** akım görünümü katmanı (kapalıyken eski renkler ve davranış) */
+  currentView: boolean;
+  akimAnim: boolean;
+  analog?: AnalogOutput;
+  onCableTip: (id: string | null, e?: React.PointerEvent) => void;
 }) {
   const counts = new Map<string, number>();
 
@@ -268,12 +338,41 @@ function Cables({ cables, sag, focusId, selId, carry, draft, onHover, apiRef, de
     draftReal.current = '';
   }
 
+  // hover olayları: uç vurgusu + (akım açıkken) ipucu konumu birlikte
+  const enterCable = (id: string) => (e: React.PointerEvent) => { onHover(id); onCableTip(id, e); };
+  const moveCable = (id: string) => (e: React.PointerEvent) => { onCableTip(id, e); };
+  const leaveCable = () => { onHover(null); onCableTip(null); };
+
+  /** kablo çizgileri tek yerde — akım kapalıyken birebir eski renkler */
+  const cablePaths = (w: Cable, d: string, sel: boolean): ReactNode => {
+    const r = currentView ? analog?.cables[w.id] : undefined;
+    const amps = r?.amps ?? 0;
+    const coreCol = currentView ? currentShade(amps) : w.color;
+    const lineCol = currentView ? shade(coreCol, -0.45) : shade(w.color, -0.55);
+    const showFlow = currentView && akimAnim && amps > AMP_EPS;
+    const dur = Math.min(3, Math.max(0.35, 1.6 / Math.sqrt(Math.max(amps, 0.02))));
+    return (
+      <>
+        <path className="cLine" d={d} stroke={lineCol} strokeWidth={w.güç ? 8.6 : 6.6} fill="none" strokeLinecap="round" />
+        <path className="cCore" d={d} stroke={coreCol} strokeWidth={w.güç ? 6.0 : 4.4} fill="none" strokeLinecap="round" />
+        {w.güç && <path className="cPwr" d={d} stroke="rgba(255,255,255,0.42)" strokeWidth={1.15} fill="none" strokeLinecap="round" strokeDasharray="8 6" />}
+        <path className="cGlint" d={d} stroke="rgba(255,255,255,0.28)" strokeWidth={1.4} fill="none" strokeLinecap="round" />
+        {showFlow && (
+          <path className="currentFlow" d={d} stroke="rgba(255,255,255,0.85)" strokeWidth={2} fill="none" strokeLinecap="round" strokeDasharray="10 14"
+            style={{ animationDuration: `${dur}s`, animationDirection: r && r.dir < 0 ? 'reverse' : 'normal' }} />
+        )}
+        {sel && <path className="cSel" d={d} stroke="#8a6d1f" strokeWidth={11.5} fill="none" strokeLinecap="round" opacity={0.35} />}
+      </>
+    );
+  };
+
   /** görünmez vurma kopyası — hover'lı elemanı yeniden mound etmeden
    *  hover'ı sabit tutar (üst kopya görseli taşır, pointer olayı burada) */
   const ghost = (w: Cable, d: string, sel: boolean, devCls = ''): ReactNode => (
     <g className={'cable ghost' + devCls + (sel ? ' sel' : '') + (focusId === w.id ? ' hov' : '')}
-      onPointerEnter={() => onHover(w.id)}
-      onPointerLeave={() => onHover(null)}
+      onPointerEnter={enterCable(w.id)}
+      onPointerMove={moveCable(w.id)}
+      onPointerLeave={leaveCable}
       onClick={(e) => {
         if (e.button !== 0) return;
         e.stopPropagation();
@@ -286,18 +385,14 @@ function Cables({ cables, sag, focusId, selId, carry, draft, onHover, apiRef, de
         A.clickCable(w.id, pt);
       }}>
       <path d={d} stroke="transparent" strokeWidth={15} fill="none" />
-      <title>{G.socketTitle(w.a)} ⇄ {G.socketTitle(w.b)}{w.güç ? ' — TTR güç' : ''}</title>
+      {!currentView && <title>{G.socketTitle(w.a)} ⇄ {G.socketTitle(w.b)}{w.güç ? ' — TTR güç' : ''}</title>}
     </g>
   );
 
   const visual = (w: Cable, d: string, sel: boolean, cls: string, devCls = ''): ReactNode => (
     <g className={'cable ' + cls + devCls + (sel ? ' sel' : '') + (focusId === w.id ? ' hov' : '')}>
-      <path className="cLine" d={d} stroke={shade(w.color, -0.55)} strokeWidth={w.güç ? 8.6 : 6.6} fill="none" strokeLinecap="round" />
-      <path className="cCore" d={d} stroke={w.color} strokeWidth={w.güç ? 6.0 : 4.4} fill="none" strokeLinecap="round" />
-      {w.güç && <path className="cPwr" d={d} stroke="rgba(255,255,255,0.42)" strokeWidth={1.15} fill="none" strokeLinecap="round" strokeDasharray="8 6" />}
-      <path className="cGlint" d={d} stroke="rgba(255,255,255,0.28)" strokeWidth={1.4} fill="none" strokeLinecap="round" />
-      {sel && <path className="cSel" d={d} stroke="#8a6d1f" strokeWidth={11.5} fill="none" strokeLinecap="round" opacity={0.35} />}
-      <title>{G.socketTitle(w.a)} ⇄ {G.socketTitle(w.b)}{w.güç ? ' — TTR güç' : ''}</title>
+      {cablePaths(w, d, sel)}
+      {!currentView && <title>{G.socketTitle(w.a)} ⇄ {G.socketTitle(w.b)}{w.güç ? ' — TTR güç' : ''}</title>}
     </g>
   );
 
@@ -329,8 +424,9 @@ function Cables({ cables, sag, focusId, selId, carry, draft, onHover, apiRef, de
     } else {
       main.push(
         <g key={w.id} className={'cable' + (sel ? ' sel' : '') + devCls}
-          onPointerEnter={() => onHover(w.id)}
-          onPointerLeave={() => onHover(null)}
+          onPointerEnter={enterCable(w.id)}
+          onPointerMove={moveCable(w.id)}
+          onPointerLeave={leaveCable}
           onClick={(e) => {
             if (e.button !== 0) return;
             e.stopPropagation();
@@ -343,12 +439,8 @@ function Cables({ cables, sag, focusId, selId, carry, draft, onHover, apiRef, de
             A.clickCable(w.id, pt);
           }}>
           <path d={d} stroke="transparent" strokeWidth={15} fill="none" />
-          <path className="cLine" d={d} stroke={shade(w.color, -0.55)} strokeWidth={w.güç ? 8.6 : 6.6} fill="none" strokeLinecap="round" />
-          <path className="cCore" d={d} stroke={w.color} strokeWidth={w.güç ? 6.0 : 4.4} fill="none" strokeLinecap="round" />
-          {w.güç && <path className="cPwr" d={d} stroke="rgba(255,255,255,0.42)" strokeWidth={1.15} fill="none" strokeLinecap="round" strokeDasharray="8 6" />}
-          <path className="cGlint" d={d} stroke="rgba(255,255,255,0.28)" strokeWidth={1.4} fill="none" strokeLinecap="round" />
-          {sel && <path className="cSel" d={d} stroke="#8a6d1f" strokeWidth={11.5} fill="none" strokeLinecap="round" opacity={0.35} />}
-          <title>{G.socketTitle(w.a)} ⇄ {G.socketTitle(w.b)}{w.güç ? ' — TTR güç' : ''}</title>
+          {cablePaths(w, d, sel)}
+          {!currentView && <title>{G.socketTitle(w.a)} ⇄ {G.socketTitle(w.b)}{w.güç ? ' — TTR güç' : ''}</title>}
         </g>,
       );
     }
@@ -384,10 +476,7 @@ function Cables({ cables, sag, focusId, selId, carry, draft, onHover, apiRef, de
         {top}
         {/* taşıma görseli: uç eldeyken sabit soketten imlece (imperative) */}
         <g ref={carryGRef} className="cable topCable" style={{ display: carryW ? undefined : 'none' }}>
-          <path className="cLine" d="" stroke={carryW ? shade(carryW.color, -0.55) : '#000'} strokeWidth={carryW?.güç ? 8.6 : 6.6} fill="none" strokeLinecap="round" />
-          <path className="cCore" d="" stroke={carryW?.color ?? '#000'} strokeWidth={carryW?.güç ? 6.0 : 4.4} fill="none" strokeLinecap="round" />
-          {carryW?.güç && <path className="cPwr" d="" stroke="rgba(255,255,255,0.42)" strokeWidth={1.15} fill="none" strokeLinecap="round" strokeDasharray="8 6" />}
-          <path className="cGlint" d="" stroke="rgba(255,255,255,0.28)" strokeWidth={1.4} fill="none" strokeLinecap="round" />
+          {carryW && cablePaths(carryW, '', false)}
         </g>
         {/* taslak önizleme: seçili soketten imlece kılavuz + çekim yolu */}
         <g ref={draftGRef} style={{ display: draft ? undefined : 'none' }}>
@@ -404,15 +493,18 @@ function Cables({ cables, sag, focusId, selId, carry, draft, onHover, apiRef, de
    ================================================================ */
 
 /** 5 CNC lamba — sanat #lp sembolü; sönük lens koyu, yanınca hale + tam renk */
-function LampsArt({ sim }: { sim: SimOutput | null }) {
+function LampsArt({ sim, cur }: { sim: SimOutput | null; cur: CurProps }) {
   return (
     <g>
       {G.LAMPS.map((l) => {
         const on = sim?.lamps[l.key] === true;
-        const c = on ? l.color : shade(l.color, -0.52);
+        const key = 'lamp' + l.key[0].toUpperCase() + l.key.slice(1);
+        const sh = cur.shadeOf(key);
+        const c = sh ?? (on ? l.color : shade(l.color, -0.52));
         return (
-          <g key={l.key}>
-            {on && <circle cx={l.x} cy={G.LAMP_Y} r={G.LAMP_R + 8} fill={l.color} opacity={0.3} />}
+          <g key={l.key} {...cur.tip(key)}>
+            {cur.on && <circle cx={l.x} cy={G.LAMP_Y} r={G.LAMP_R} fill="transparent" />}
+            {on && <circle cx={l.x} cy={G.LAMP_Y} r={G.LAMP_R + 8} fill={sh ?? l.color} opacity={0.3} />}
             <use href="#lp" x={l.x} y={G.LAMP_Y} color={c} />
           </g>
         );
@@ -422,17 +514,19 @@ function LampsArt({ sim }: { sim: SimOutput | null }) {
 }
 
 /** Kesici: sanat muhafaza + beyaz kolonlar; kollar F3 (3P) / F1 (1P) durumuna göre */
-function BreakerArt({ breakers }: { breakers: BreakerState }) {
+function BreakerArt({ breakers, cur }: { breakers: BreakerState; cur: CurProps }) {
   const B = G.BREAKER;
-  const pole = (i: number, on: boolean) => {
+  const mSh = cur.shadeOf('breakerMotor');
+  const cSh = cur.shadeOf('breakerControl');
+  const pole = (i: number, on: boolean, sh: string | null) => {
     const x = B.colX[i];
     const y = on ? B.yOn : B.yOff;
     return (
       <g key={i}>
-        <rect x={x} y={B.colY} width={B.colW} height={B.colH} fill="#dededa" stroke="#b3b3ad" />
+        <rect x={x} y={B.colY} width={B.colW} height={B.colH} fill={sh ?? '#dededa'} stroke="#b3b3ad" />
         <rect x={x + 5} y={B.colY + 3} width={14} height={7} fill="#fafaf7" stroke="#aaa" />
         <path d={`M ${x + 6} ${B.colY + 29} H ${x + 18} M ${x + 6} ${B.colY + 35} H ${x + 18}`} stroke="#34343a" />
-        <rect x={x + B.leverInset} y={y} width={B.leverW} height={B.leverH} rx={2} fill="#17171a" />
+        <rect x={x + B.leverInset} y={y} width={B.leverW} height={B.leverH} rx={2} fill={sh ?? '#17171a'} />
         <rect x={x + B.leverInset} y={y} width={B.leverW} height={6} rx={2} fill="#3c3c40" />
       </g>
     );
@@ -443,31 +537,39 @@ function BreakerArt({ breakers }: { breakers: BreakerState }) {
       <circle cx={302} cy={591} r={3} fill="#444" />
       <rect x={B.housing.x} y={B.housing.y} width={B.housing.w} height={B.housing.h} fill="#25252a" />
       <rect x={B.inner.x} y={B.inner.y} width={B.inner.w} height={B.inner.h} fill="#ecece8" />
-      {[0, 1, 2].map((i) => pole(i, breakers.motor))}
-      {pole(3, breakers.control)}
+      <g className={mSh ? 'curComp' : undefined} style={curStyle(mSh)} pointerEvents="none">
+        {mSh && <CurHalo x={B.housing.x - 6} y={B.housing.y - 6} width={96} height={B.housing.h + 12} shade={mSh} />}
+      </g>
+      <g className={cSh ? 'curComp' : undefined} style={curStyle(cSh)} pointerEvents="none">
+        {cSh && <CurHalo x={B.colX[3] - 6} y={B.housing.y - 6} width={38} height={B.housing.h + 12} shade={cSh} />}
+      </g>
+      {[0, 1, 2].map((i) => pole(i, breakers.motor, mSh))}
+      {pole(3, breakers.control, cSh)}
       {/* F3 ortak terminal barı + alt şerit (sanat) */}
       <rect x={176.5} y={(breakers.motor ? B.colY + 3 : B.yOff + 32)} width={69} height={8} rx={1.5} fill="#17171a" />
       <rect x={168} y={623} width={112} height={6} fill="#cfcfca" />
-      <g className="clickable" onClick={(e) => { e.stopPropagation(); sfx.breaker(!breakers.motor); A.toggleBreaker('motor'); }}>
+      <g className="clickable" {...cur.tip('breakerMotor')} onClick={(e) => { e.stopPropagation(); sfx.breaker(!breakers.motor); A.toggleBreaker('motor'); }}>
         <rect x={B.colX[0]} y={B.colY} width={76} height={B.colH} fill="transparent" />
-        <title>F3 — motor sigortası (3P)</title>
+        {!cur.on && <title>F3 — motor sigortası (3P)</title>}
       </g>
-      <g className="clickable" onClick={(e) => { e.stopPropagation(); sfx.breaker(!breakers.control); A.toggleBreaker('control'); }}>
+      <g className="clickable" {...cur.tip('breakerControl')} onClick={(e) => { e.stopPropagation(); sfx.breaker(!breakers.control); A.toggleBreaker('control'); }}>
         <rect x={B.colX[3]} y={B.colY} width={B.colW} height={B.colH} fill="transparent" />
-        <title>F1 — kumanda sigortası (1P)</title>
+        {!cur.on && <title>F1 — kumanda sigortası (1P)</title>}
       </g>
     </g>
   );
 }
 
 /** itici butonlar b1-b4 — sanat köprü baskısı + kafa; basınca kafa küçülür */
-function ButtonsArt({ pressed }: { pressed: { b1: boolean; b2: boolean; b3: boolean; b4: boolean } }) {
+function ButtonsArt({ pressed, cur }: { pressed: { b1: boolean; b2: boolean; b3: boolean; b4: boolean }; cur: CurProps }) {
   return (
     <g>
       {G.BUTTONS.map((b) => {
         const on = pressed[b.id as 'b1'];
+        const key = `btn${b.id.toUpperCase()}`;
+        const sh = cur.shadeOf(key);
         return (
-          <g key={b.id}>
+          <g key={b.id} {...cur.tip(key)}>
             <use href="#bs" y={b.y} />
             <g className="t" style={{ fontSize: 24 }}>
               <text x={G.BTN_POS.label} y={b.y + 8} textAnchor="middle">{b.id}</text>
@@ -479,9 +581,9 @@ function ButtonsArt({ pressed }: { pressed: { b1: boolean; b2: boolean; b3: bool
                 onPointerCancel={() => A.releaseButton(b.id as 'b1')}
                 onClick={(e) => e.stopPropagation()}
               >
-                <use href="#bt" transform={`translate(${G.BTN_POS.cap} ${b.y}) scale(${on ? 0.78 : 0.9})`} color={b.color} />
+                <use href="#bt" transform={`translate(${G.BTN_POS.cap} ${b.y}) scale(${on ? 0.78 : 0.9})`} color={sh ?? b.color} />
                 <circle cx={G.BTN_POS.cap} cy={b.y} r={30} fill="transparent" />
-                <title>{b.id.toUpperCase()} — bas-tut</title>
+                {!cur.on && <title>{b.id.toUpperCase()} — bas-tut</title>}
               </g>
             </g>
           </g>
@@ -492,11 +594,14 @@ function ButtonsArt({ pressed }: { pressed: { b1: boolean; b2: boolean; b3: bool
 }
 
 /** e (termik röle) ünitesi — sanat gövde; kırmızı Test düğmesi tıklanır (sıfırla) */
-function EArt({ armed }: { armed: boolean }) {
+function EArt({ armed, cur }: { armed: boolean; cur: CurProps }) {
   const tripped = !armed;
+  const sh = cur.shadeOf('termik');
   return (
-    <g transform="translate(440 712)" fontFamily="Arial" fontWeight={900} fill="#222">
-      <rect width={80} height={136} rx={3} fill="#1d1d20" />
+    <g transform="translate(440 712)" className={sh ? 'curComp' : undefined} style={curStyle(sh)} {...cur.tip('termik')} fontFamily="Arial" fontWeight={900} fill="#222">
+      {sh && <CurHalo x={-6} y={-6} width={92} height={148} shade={sh} />}
+      {cur.on && <rect x={-6} y={-6} width={92} height={148} fill="transparent" />}
+      <rect width={80} height={136} rx={3} fill={sh ?? '#1d1d20'} />
       <rect x={3} y={20} width={74} height={63} rx={1.5} fill="#eeeeea" />
       <rect x={3} y={9} width={30} height={14} fill="#f4f4f0" />
       <circle cx={14.5} cy={16} r={5.2} fill="#c3c5c2" stroke="#6e706c" strokeWidth={0.8} />
@@ -516,7 +621,7 @@ function EArt({ armed }: { armed: boolean }) {
       <g className="clickable" onClick={(e) => { e.stopPropagation(); sfx.button(true); A.termikArm(); }}>
         <rect x={36} y={43} width={20} height={19} fill="transparent" />
         <rect x={41} y={47} width={11.5} height={11.5} fill={tripped ? '#5f1210' : '#d1161d'} />
-        <title>Termik sıfırla (e.tc kapatır)</title>
+        {!cur.on && <title>Termik sıfırla (e.tc kapatır)</title>}
       </g>
       <circle cx={25} cy={62} r={13} fill="#131315" stroke="#3c3c3f" />
       <circle cx={25} cy={62} r={9.5} fill="none" stroke="#2a2a2c" />
@@ -564,10 +669,13 @@ function ETrayArt(): ReactNode {
 }
 
 /** d1 (takma röle) gövdesi — sanat */
-function D1Art(): ReactNode {
+function D1Art({ cur }: { cur: CurProps }): ReactNode {
+  const sh = cur.shadeOf('devD1');
   return (
-    <g transform="translate(654 712)" fontFamily="Arial" fontWeight={900} fill="#222">
-      <rect width={45} height={136} rx={2.5} fill="#dcdcd8" stroke="#9a9a96" />
+    <g transform="translate(654 712)" className={sh ? 'curComp' : undefined} style={curStyle(sh)} {...cur.tip('devD1')} fontFamily="Arial" fontWeight={900} fill="#222">
+      {sh && <CurHalo x={-6} y={-6} width={57} height={148} shade={sh} />}
+      {cur.on && <rect x={-6} y={-6} width={57} height={148} fill="transparent" />}
+      <rect width={45} height={136} rx={2.5} fill={sh ?? '#dcdcd8'} stroke="#9a9a96" />
       <rect x={2} y={2} width={41} height={13} rx={1.5} fill="#cfcfca" />
       <use href="#ts" x={8.5} y={8.5} /><use href="#ts" x={22.5} y={8.5} /><use href="#ts" x={36.5} y={8.5} />
       <text x={22.5} y={25} textAnchor="middle" fontFamily="'Arial Black',Arial,sans-serif" fontSize={6.2} textLength={38} lengthAdjust="spacingAndGlyphs" fill="#111">SIEMENS</text>
@@ -662,14 +770,17 @@ function SegDisplay({ x, y, h, value, boxW, lit, dim }: { x: number; y: number; 
 }
 
 /** d2 (zaman rölesi ZR) gövdesi — sanat; LCD canlı saniye gösterir */
-function D2Art({ sim }: { sim: SimOutput | null }) {
+function D2Art({ sim, cur }: { sim: SimOutput | null; cur: CurProps }) {
   const sec = sim ? sim.dev.zr.elapsed / 1000 : 0;
   const value = sec.toFixed(1);
+  const sh = cur.shadeOf('devD2');
   return (
     <g>
-      <g transform="translate(836 712)">
+      <g transform="translate(836 712)" className={sh ? 'curComp' : undefined} style={curStyle(sh)} {...cur.tip('devD2')}>
+        {sh && <CurHalo x={-6} y={-6} width={88} height={148} shade={sh} />}
+        {cur.on && <rect x={-6} y={-6} width={88} height={148} fill="transparent" />}
         <rect x={28} y={-3} width={20} height={4} rx={1} fill="#222" />
-        <rect width={76} height={136} rx={3} fill="#eeeeea" stroke="#9c9c98" />
+        <rect width={76} height={136} rx={3} fill={sh ?? '#eeeeea'} stroke="#9c9c98" />
         <rect y={33} width={76} height={14} fill="#f5f5f2" stroke="#b9b9b5" />
         <use href="#ts" x={15.6} y={24} /><use href="#ts" x={24.6} y={24} /><use href="#ts" x={33.5} y={24} />
         <use href="#ts" x={42.5} y={24} /><use href="#ts" x={51.4} y={24} /><use href="#ts" x={60.4} y={24} />
@@ -725,23 +836,30 @@ function D2TrayArt(): ReactNode {
 }
 
 /** kontaktörler: gövde + etiket + tepsi + bobinin enerji yüzü (IN / 0) */
-function ContactorsArt({ sim }: { sim: SimOutput | null }) {
+function ContactorsArt({ sim, cur }: { sim: SimOutput | null; cur: CurProps }) {
   return (
     <g>
-      {G.CONTACTORS.map((k) => <use key={k.id} href="#ct" transform={`translate(${k.use} 1103)`} />)}
+      {G.CONTACTORS.map((k) => {
+        const on = sim?.dev.contactors[k.id as 'c1'] === true;
+        const key = `dev${k.id.toUpperCase()}`;
+        const sh = cur.shadeOf(key);
+        return (
+          <g key={k.id} className={sh ? 'curComp' : undefined} style={curStyle(sh)} {...cur.tip(key)}>
+            {sh && <CurHalo x={k.use - 6} y={1097} width={108} height={143} shade={sh} />}
+            {cur.on && <rect x={k.use} y={1103} width={96} height={131} fill="transparent" />}
+            <use href="#ct" transform={`translate(${k.use} 1103)`} />
+            {sh && <rect x={k.use} y={1103} width={96} height={131} fill={sh} fillOpacity={0.38} pointerEvents="none" />}
+            <text x={k.use + 65} y={1103 + 63} textAnchor="middle"
+              fontFamily="Arial" fontSize={9.5} fontWeight={900} fill={sh ?? '#222'}>{on ? 'IN' : '0'}</text>
+          </g>
+        );
+      })}
       <g className="t" style={{ fontSize: 24 }}>
         {G.CONTACTORS.map((k) => (
           <text key={`l${k.id}`} x={k.labelX} y={1230}>{k.id.toUpperCase()}</text>
         ))}
       </g>
       {G.CONTACTORS.map((k) => <use key={`col${k.id}`} href="#col" x={k.trayL} />)}
-      {G.CONTACTORS.map((k) => {
-        const on = sim?.dev.contactors[k.id as 'c1'] === true;
-        return (
-          <text key={`io${k.id}`} x={k.use + 65} y={1103 + 63} textAnchor="middle"
-            fontFamily="Arial" fontSize={9.5} fontWeight={900} fill="#222">{on ? 'IN' : '0'}</text>
-        );
-      })}
     </g>
   );
 }
@@ -761,7 +879,7 @@ function D1TrayArt(): ReactNode {
    harici sinyal lambası (pano dışında) — öğrenci kabloları besler
    ================================================================ */
 
-function ExtLamp({ sim }: { sim: SimOutput | null }) {
+function ExtLamp({ sim, cur }: { sim: SimOutput | null; cur: CurProps }) {
   const E = G.EXT_LAMP;
   const ext = sim?.ext;
   return (
@@ -771,11 +889,13 @@ function ExtLamp({ sim }: { sim: SimOutput | null }) {
       {E.lenses.map((l, i) => {
         const key = i === 0 ? 'yellow' : i === 1 ? 'red' : 'green';
         const on = ext ? ext[key as 'red'] === true : false;
+        const compKey = i === 0 ? 'extYellow' : i === 1 ? 'extRed' : 'extGreen';
+        const sh = cur.shadeOf(compKey);
         return (
-          <g key={l.color}>
+          <g key={l.color} {...cur.tip(compKey)}>
             <circle cx={l.x} cy={E.lensY} r={E.lensR + 2} fill="#111" />
-            <circle cx={l.x} cy={E.lensY} r={E.lensR} fill={on ? shade(l.color, 0.3) : shade(l.color, -0.5)} stroke="#000" strokeWidth={1.2} />
-            {on && <circle cx={l.x} cy={E.lensY} r={E.lensR + 4.5} fill={l.color} opacity={0.28} />}
+            <circle cx={l.x} cy={E.lensY} r={E.lensR} fill={sh ?? (on ? shade(l.color, 0.3) : shade(l.color, -0.5))} stroke="#000" strokeWidth={1.2} />
+            {on && <circle cx={l.x} cy={E.lensY} r={E.lensR + 4.5} fill={sh ?? l.color} opacity={0.28} />}
           </g>
         );
       })}
@@ -796,11 +916,22 @@ export function Board() {
   const sim = st.sim;
   const paket = st.paket;
   const estop = st.estop;
+  const currentView = st.currentView;
+  const akimAnim = st.settings.akimAnim;
+  const analog = st.sim?.analog;
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [vb, setVb] = useState<Vb>(VB0);
   const [snapTgt, setSnapTgt] = useState<string | null>(null);
   const snapRef = useRef<string | null>(null);
   const [hoverId, setHoverId] = useState<string | null>(null);
+  /** akım ipucu — yalnız hover'da; konum piksel, pano kökenli */
+  const [curTip, setCurTip] = useState<{
+    title: string;
+    rows: { label: string; value: string }[];
+    extra?: CurrentTooltipExtra[];
+    x: number;
+    y: number;
+  } | null>(null);
   const cablesApi = useRef<CablesApi | null>(null);
   const drag = useRef<{ on: boolean; moved: boolean; px: number; py: number; vb: Vb } | null>(null);
   /** Dokunmatik: basılı işaretçiler — iki tanesi pinch yakınlaştırma başlatır */
@@ -831,6 +962,9 @@ export function Board() {
 
   // seçim/çizim tipi değişince çekim hedefi bayatlar
   useEffect(() => { snapRef.current = null; setSnapTgt(null); }, [st.selTerminal, st.mode, st.settings.cableType]);
+
+  // akım görünümü kapanınca ipucu kalmaz
+  useEffect(() => { if (!currentView) setCurTip(null); }, [currentView]);
 
   /** TTR (güç) modunda: imlecin yakalayacağı en yakın güç uçu (snap hedefi) */
   const nearestPower = (p: { x: number; y: number }): string | null => {
@@ -874,6 +1008,86 @@ export function Board() {
     return { x: p.x, y: p.y };
   };
 
+  /* ---- akım ipucu yardımcıları ---- */
+
+  /** etkin bileşenin mor rengi — kapalıyken ya da sıfır akımda null */
+  const shadeOfKey = (key: string): string | null => {
+    if (!currentView || !analog) return null;
+    const r = analog.components[key];
+    return r && r.amps > AMP_EPS ? currentShade(r.amps) : null;
+  };
+
+  /** olay konumu — pano piksel cinsinden */
+  const tipPos = (e: React.PointerEvent): { x: number; y: number } => {
+    const rect = svgRef.current?.getBoundingClientRect();
+    return rect ? { x: e.clientX - rect.left, y: e.clientY - rect.top } : { x: e.clientX, y: e.clientY };
+  };
+
+  const rowsOf = (r: AnalogReading): { label: string; value: string }[] => [
+    { label: 'Gerilim', value: fmtV(r.volts) },
+    { label: 'Akım', value: fmtA(r.amps) },
+    { label: 'Watt', value: fmtW(r.watts) },
+    { label: 'Gerilim düşüşü', value: fmtV(r.drop) },
+  ];
+
+  /** bobin ek satırları — kontaktör/d1/d2 gövdelerinde */
+  const extraOf = (key: string): CurrentTooltipExtra[] | undefined => {
+    if (!analog) return undefined;
+    const coilKey = /^devC([1-4])$/.exec(key)
+      ? `coilC${key.slice(4)}`
+      : key === 'devD1' ? 'coilD1'
+      : key === 'devD2' ? 'coilZR'
+      : null;
+    if (!coilKey) return undefined;
+    const r = analog.components[coilKey];
+    return r ? [{ label: 'Bobin Akımı', volts: r.volts, amps: r.amps, watts: r.watts }] : undefined;
+  };
+
+  const showCompTip = (key: string, e: React.PointerEvent) => {
+    const r = analog?.components[key];
+    if (!r) return;
+    const p = tipPos(e);
+    setCurTip({ title: COMPONENT_TITLES[key] ?? key, rows: rowsOf(r), extra: extraOf(key), x: p.x, y: p.y });
+  };
+
+  const moveTip = (e: React.PointerEvent) => {
+    const p = tipPos(e);
+    setCurTip((t) => (t ? { ...t, x: p.x, y: p.y } : t));
+  };
+
+  const tipPropsFor = (key: string): TipProps => (currentView ? {
+    onPointerEnter: (e) => showCompTip(key, e),
+    onPointerMove: moveTip,
+    onPointerLeave: () => setCurTip(null),
+  } : {});
+
+  const cur: CurProps = { on: currentView, shadeOf: shadeOfKey, tip: tipPropsFor };
+
+  const onCableTip = (id: string | null, e?: React.PointerEvent) => {
+    if (!currentView) {
+      if (!id) setCurTip(null);
+      return;
+    }
+    if (!id || !e) {
+      setCurTip(null);
+      return;
+    }
+    const w = st.cables.find((c) => c.id === id);
+    if (!w) return;
+    const r = analog?.cables[id] ?? { volts: 0, amps: 0, watts: 0, drop: 0, dir: 1 as const };
+    const p = tipPos(e);
+    setCurTip({
+      title: `Kablo — ${G.socketTitle(w.a)} ⇄ ${G.socketTitle(w.b)}`,
+      rows: rowsOf(r),
+      x: p.x,
+      y: p.y,
+    });
+  };
+
+  const motorSh = shadeOfKey('motor');
+  const paketSh = shadeOfKey('paket');
+  const estopSh = shadeOfKey('estop');
+
   // uç vurgusu: hovered kablonun / seçili kablonun uçları
   const focusSel = hoverId ?? st.selCable;
   const focusCable = st.settings.vurgula ? st.cables.find((c) => c.id === focusSel) : undefined;
@@ -888,6 +1102,7 @@ export function Board() {
   const snapId = pwDraft ? snapTgt : null;
 
   return (
+    <>
     <svg
       ref={svgRef}
       className={`boardSvg mode-${st.mode}${st.carry ? ' carrying' : ''}`}
@@ -1012,34 +1227,40 @@ export function Board() {
       <rect x={150} y={1500} width={850} height={11} fill="#1f1d1a" />
 
       {/* motor */}
-      {/* motor şaftı (soldaki çubuk) — kendi YATAY ekseninde döner (kayar bantlar) */}
-      <defs>
-        <clipPath id="shaftClip">
-          <rect x={706} y={507} width={62} height={19} rx={3} />
-        </clipPath>
-      </defs>
-      <rect x={706} y={507} width={62} height={19} rx={3} fill="url(#shaft)" />
-      <g clipPath="url(#shaftClip)">
-        <g className={'shaftSpin' + (sim?.motor.running ? ' running' : '') + (sim?.motor.dir === -1 ? ' reverse' : '')}>
-          {Array.from({ length: 11 }, (_, i) => (
-            <rect key={i} x={706} y={471 + i * 6} width={62} height={3} fill="#2f2c26" opacity={0.45} />
+      <g className={motorSh ? 'curComp' : undefined} style={curStyle(motorSh)} {...cur.tip('motor')}>
+        {motorSh && <CurHalo x={700} y={406} width={388} height={220} shade={motorSh} />}
+        {currentView && <rect x={706} y={412} width={376} height={208} fill="transparent" />}
+        {/* motor şaftı (soldaki çubuk) — kendi YATAY ekseninde döner (kayar bantlar) */}
+        <defs>
+          <clipPath id="shaftClip">
+            <rect x={706} y={507} width={62} height={19} rx={3} />
+          </clipPath>
+        </defs>
+        <rect x={706} y={507} width={62} height={19} rx={3} fill="url(#shaft)" />
+        <g clipPath="url(#shaftClip)">
+          <g className={'shaftSpin' + (sim?.motor.running ? ' running' : '') + (sim?.motor.dir === -1 ? ' reverse' : '')}>
+            {Array.from({ length: 11 }, (_, i) => (
+              <rect key={i} x={706} y={471 + i * 6} width={62} height={3} fill="#2f2c26" opacity={0.45} />
+            ))}
+          </g>
+        </g>
+        <path d="M790 418H1020Q1082 418 1082 480V552Q1082 614 1020 614H790Z" fill={motorSh ?? 'url(#mt)'} />
+        <rect x={832} y={418} width={206} height={196} fill={motorSh ?? '#74746f'} />
+        <g fill="url(#fn)" stroke="#8a8a85" strokeWidth={0.5}>
+          {Array.from({ length: 16 }, (_, i) => (
+            <rect key={i} x={832} y={424 + i * 12} width={204} height={7.5} rx={3.75} />
           ))}
         </g>
+        <path d="M762 436Q762 412 785 412H832V596Q832 620 802 620H785Q762 620 762 596Z" fill="#b6b6b1" />
+        <rect x={845} y={432} width={130} height={102} rx={6} fill="#aaa9a4" stroke="#8d8d89" />
+        <text x={910} y={483} textAnchor="middle" dominantBaseline="central" fontFamily="'Arial Black',Arial,sans-serif" fontSize={19} fontWeight={900} letterSpacing={2} fill="#5c5c58">SIEMENS</text>
       </g>
-      <path d="M790 418H1020Q1082 418 1082 480V552Q1082 614 1020 614H790Z" fill="url(#mt)" />
-      <rect x={832} y={418} width={206} height={196} fill="#74746f" />
-      <g fill="url(#fn)" stroke="#8a8a85" strokeWidth={0.5}>
-        {Array.from({ length: 16 }, (_, i) => (
-          <rect key={i} x={832} y={424 + i * 12} width={204} height={7.5} rx={3.75} />
-        ))}
-      </g>
-      <path d="M762 436Q762 412 785 412H832V596Q832 620 802 620H785Q762 620 762 596Z" fill="#b6b6b1" />
-      <rect x={845} y={432} width={130} height={102} rx={6} fill="#aaa9a4" stroke="#8d8d89" />
-      <text x={910} y={483} textAnchor="middle" dominantBaseline="central" fontFamily="'Arial Black',Arial,sans-serif" fontSize={19} fontWeight={900} letterSpacing={2} fill="#5c5c58">SIEMENS</text>
 
       {/* acil stop — tıklanır: basılıyken TÜM besleme kaynakları kesilir (R7 #6) */}
       <g
-        className={'estop' + (estop ? ' on' : '')}
+        className={'estop' + (estop ? ' on' : '') + (estopSh ? ' curComp' : '')}
+        style={curStyle(estopSh)}
+        {...cur.tip('estop')}
         onClick={(e) => {
           if (e.button !== 0) return;
           e.stopPropagation();
@@ -1047,25 +1268,28 @@ export function Board() {
           A.setEstop(!estop);
         }}
       >
+        {estopSh && <CurHalo x={169} y={446} width={106} height={106} shade={estopSh} />}
         <circle cx={222} cy={499} r={47} fill="#f1c40f" stroke="#c9a008" strokeWidth={2} />
         <circle cx={222} cy={499} r={33.5} fill="#1a1a1a" />
-        <circle cx={222} cy={499} r={estop ? 28.5 : 31} fill="#d4151c" />
-        <circle cx={222} cy={499} r={estop ? 21.5 : 25} fill="#da1a21" />
+        <circle cx={222} cy={499} r={estop ? 28.5 : 31} fill={estopSh ?? '#d4151c'} />
+        <circle cx={222} cy={499} r={estop ? 21.5 : 25} fill={estopSh ?? '#da1a21'} />
         {estop && <circle cx={222} cy={499} r={35} fill="none" stroke="#d4151c" strokeWidth={2.4} opacity={0.65} />}
         <path id="eb" d="M178 499A44 44 0 0 0 266 499" fill="none" />
         <path id="et" d="M185.5 499A36.5 36.5 0 0 1 258.5 499" fill="none" />
-        <text fontFamily="Arial" fontSize={10.5} fontWeight={900} letterSpacing={1.4} fill="#111" textAnchor="middle">
+        <text fontFamily="Arial" fontSize={10.5} fontWeight={900} letterSpacing={1.4} fill={estopSh ?? '#111'} textAnchor="middle">
           <textPath href="#eb" startOffset="50%">EMERGENCY</textPath>
         </text>
-        <text fontFamily="Arial" fontSize={11} fontWeight={900} letterSpacing={3} fill="#111" textAnchor="middle">
+        <text fontFamily="Arial" fontSize={11} fontWeight={900} letterSpacing={3} fill={estopSh ?? '#111'} textAnchor="middle">
           <textPath href="#et" startOffset="50%">STOP</textPath>
         </text>
-        <title>{estop ? 'Acil Stop BASILI — tüm besleme kesildi · tıkla: bırak' : 'Acil Stop — tıkla: bas (tüm besleme kesilir)'}</title>
+        {!currentView && <title>{estop ? 'Acil Stop BASILI — tüm besleme kesildi · tıkla: bırak' : 'Acil Stop — tıkla: bas (tüm besleme kesilir)'}</title>}
       </g>
 
       {/* seçme şalteri (paket şalter 0/1) — tıklanır: kapıda tüm besleme yok (R7 #3) */}
       <g
-        className="paketSel"
+        className={'paketSel' + (paketSh ? ' curComp' : '')}
+        style={curStyle(paketSh)}
+        {...cur.tip('paket')}
         onClick={(e) => {
           if (e.button !== 0) return;
           e.stopPropagation();
@@ -1073,25 +1297,26 @@ export function Board() {
           A.setPaket(!paket);
         }}
       >
+        {paketSh && <CurHalo x={287.5} y={453.5} width={88} height={91} shade={paketSh} />}
         <rect x={293.5} y={459.5} width={76} height={79} fill="#d7d9d9" stroke="#999" />
-        <text x={331.5} y={476} textAnchor="middle" fontFamily="Arial" fontSize={11} fontWeight={900}>0</text>
-        <text x={353.5} y={485} textAnchor="middle" fontFamily="Arial" fontSize={11} fontWeight={900}>1</text>
+        <text x={331.5} y={476} textAnchor="middle" fontFamily="Arial" fontSize={11} fontWeight={900} fill={paketSh ?? '#111'}>0</text>
+        <text x={353.5} y={485} textAnchor="middle" fontFamily="Arial" fontSize={11} fontWeight={900} fill={paketSh ?? '#111'}>1</text>
         <circle cx={331.5} cy={503} r={23} fill="#8c8c8c" />
         <circle cx={331.5} cy={503} r={19.5} fill="#131313" />
         {/* kol: 0 → düz yukarı ("0" etiketi), 1 → sağa yatık ("1" etiketi) */}
         <g transform={`rotate(${paket ? 38 : 0} 331.5 503)`}>
-          <rect x={324.5} y={487} width={14} height={32} rx={6} fill={paket ? '#3a7d44' : '#2a2a2a'} />
+          <rect x={324.5} y={487} width={14} height={32} rx={6} fill={paketSh ?? (paket ? '#3a7d44' : '#2a2a2a')} />
           <rect x={330} y={489} width={3} height={8} rx={1} fill="#c9c9c6" />
         </g>
         <text x={331.5} y={535.5} textAnchor="middle" fontFamily="Arial" fontSize={6.5} fontWeight={900} fill="#555">SIEMENS</text>
-        <title>{paket ? 'Paket Şalter: 1 (açık) — pano beslemeli · tıkla: kapat' : 'Paket Şalter: 0 (kapalı) — pano beslemesiz · tıkla: aç'}</title>
+        {!currentView && <title>{paket ? 'Paket Şalter: 1 (açık) — pano beslemeli · tıkla: kapat' : 'Paket Şalter: 0 (kapalı) — pano beslemesiz · tıkla: aç'}</title>}
       </g>
 
       {/* lambalar (durumlu) */}
-      <LampsArt sim={sim} />
+      <LampsArt sim={sim} cur={cur} />
 
       {/* kesici (durumlu) */}
-      <BreakerArt breakers={st.breakers} />
+      <BreakerArt breakers={st.breakers} cur={cur} />
 
       {/* uç sıra baskıları: R S T R / U V W Mp + ⊗ lamba simgesi */}
       <g className="t" textAnchor="middle">
@@ -1109,28 +1334,28 @@ export function Board() {
       <text className="s" x={263} y={695} textAnchor="middle" textLength={194} lengthAdjust="spacingAndGlyphs">ENDÜSTRİ MESLEK LİSESİ</text>
 
       {/* butonlar (durumlu) */}
-      <ButtonsArt pressed={st.pressed} />
+      <ButtonsArt pressed={st.pressed} cur={cur} />
 
       {/* e ünitesi (durumlu) */}
-      <EArt armed={st.termikArmed} />
+      <EArt armed={st.termikArmed} cur={cur} />
       <text className="t" x={524} y={878} textAnchor="end">e</text>
       <ETrayArt />
 
       {/* d1 ünitesi */}
-      <D1Art />
+      <D1Art cur={cur} />
       <text className="t" x={703} y={878} textAnchor="end">d1</text>
       <D1TrayArt />
 
       {/* d2 ünitesi (canlı ekran) */}
-      <D2Art sim={sim} />
+      <D2Art sim={sim} cur={cur} />
       <text className="t" x={916} y={878} textAnchor="end">d2</text>
       <D2TrayArt />
 
       {/* kontaktörler (durumlu) */}
-      <ContactorsArt sim={sim} />
+      <ContactorsArt sim={sim} cur={cur} />
 
       {/* harici sinyal lambası (temel katman — düğler en üstte kalır) */}
-      <ExtLamp sim={sim} />
+      <ExtLamp sim={sim} cur={cur} />
 
       {/* kablolar — güç ucu (R/S/T, U/V/W) kabloları istenirse görsel gizlenir; simülasyon gizlenmez */}
       <Cables
@@ -1150,6 +1375,10 @@ export function Board() {
         onHover={setHoverId}
         apiRef={cablesApi}
         devFocus={devHi}
+        currentView={currentView}
+        akimAnim={akimAnim}
+        analog={analog}
+        onCableTip={onCableTip}
       />
 
       {/* soketler (kabloların ucunu örter) */}
@@ -1159,6 +1388,7 @@ export function Board() {
             selected={st.selTerminal === s.id}
             ring={ringFocus.has(s.id) || (pwDraft && G.POWER_SOCKETS.has(s.id) && s.id !== st.selTerminal)}
             snapP={snapId === s.id}
+            hideTitle={currentView}
           />
         ))}
       </g>
@@ -1171,6 +1401,20 @@ export function Board() {
         <rect className="devOutline" {...DEV_BOUNDS[devHi]} pointerEvents="none" />
       )}
     </svg>
+    {currentView && (
+      <div className="currentLegend" aria-hidden="true">
+        <div className="currentLegendCaption">Akım</div>
+        <div className="currentLegendBar" />
+        <div className="currentLegendLabels">
+          <span>0 A</span>
+          <span>{CURRENT_MAX_AMPS} A</span>
+        </div>
+      </div>
+    )}
+    {currentView && curTip && (
+      <CurrentTooltip x={curTip.x} y={curTip.y} title={curTip.title} rows={curTip.rows} extra={curTip.extra} />
+    )}
+    </>
   );
 }
 

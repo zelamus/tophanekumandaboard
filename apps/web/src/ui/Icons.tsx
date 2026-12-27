@@ -24,6 +24,7 @@ import {
   Volume2,
   X,
   BookOpen,
+  Zap,
 } from 'lucide-react';
 import type { LucideProps } from 'lucide-react';
 
@@ -66,3 +67,4 @@ export const IconUpload = wrap(Upload);
 export const IconPlay = wrap(Play);
 export const IconClose = wrap(X);
 export const IconClear = wrap(Eraser);
+export const IconBolt = wrap(Zap);
