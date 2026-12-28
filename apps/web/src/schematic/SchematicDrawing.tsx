@@ -89,21 +89,10 @@ function placedMotor(
   const s = GLYPH_SCALE;
   const tx = mx - s * m.cx;
   const ty = my - s * m.cy;
-  // Paper cover removes the bottom lead probes and their baked labels
-  // (U2/V2/W2, X/Y/Z) below the ring. The ring keeps a circular hole.
-  const covX0 = tx + s * (m.bbox[0] - 2);
-  const covX1 = tx + s * (m.bbox[2] + 2);
-  const covY0 = ty + s * (m.cy + m.r * 0.62);
-  const covY1 = ty + s * (m.bbox[3] + 2);
-  const holeR = s * (m.r - 2);
-  const covDy = covY0 - my;
-  const covDx = Math.sqrt(Math.max(0, holeR * holeR - covDy * covDy));
-  const coverD = `M ${covX0} ${covY1} V ${covY0} H ${mx - covDx} A ${holeR} ${holeR} 0 0 0 ${mx + covDx} ${covY0} H ${covX1} V ${covY1} Z`;
   return {
     node: (
       <g data-glyph={key}>
-        <BookGlyph def={d} x={tx} y={ty} scale={s * 10} />
-        <path d={coverD} fill={PAPER} stroke="none" />
+        <BookGlyph def={d} x={tx} y={ty} scale={s} sw={SW / GLYPH_SCALE} />
       </g>
     ),
     topTip: (i: number): [number, number] => [tx + s * (m.topTips[i] ?? m.cx), ty + s * m.topY],
@@ -480,10 +469,9 @@ interface Anchored {
   bbox: [number, number, number, number];
 }
 
-// Anchored placement: a traced glyph is placed so its real terminal points
+// Anchored placement: a clean glyph is placed so its terminal points
 // (from GLYPH_GEOM) sit on the wire. Leads then touch the symbol exactly,
-// whatever the glyph internal geometry is. BookGlyph scale S maps glyph
-// units u,v by S/10, so scale = s*10 gives factor s per unit.
+// whatever the glyph internal geometry is.
 function anchoredIEC(key: string, x: number, yTop: number, yBot: number, _maxW: number): Anchored | null {
   const d = BOOK_GLYPHS[key];
   const g = GLYPH_GEOM[key];
@@ -495,7 +483,7 @@ function anchoredIEC(key: string, x: number, yTop: number, yBot: number, _maxW: 
   return {
     node: (
       <g data-glyph={key}>
-        <BookGlyph def={d} x={tx} y={ty} scale={s * 10} only={g.body} />
+        <BookGlyph def={d} x={tx} y={ty} scale={s} sw={SW / GLYPH_SCALE} />
       </g>
     ),
     topX: x,
@@ -520,7 +508,7 @@ function anchoredANSIFlat(key: string, y: number, xL: number, xR: number, _maxH:
   return {
     node: (
       <g data-glyph={key}>
-        <BookGlyph def={d} x={tx} y={ty} scale={s * 10} only={g.body} />
+        <BookGlyph def={d} x={tx} y={ty} scale={s} sw={SW / GLYPH_SCALE} />
       </g>
     ),
     topX: tx + s * g.top[0],
@@ -556,7 +544,7 @@ function anchoredANSIRot(key: string, y: number, xL: number, xR: number, _maxH: 
   return {
     node: (
       <g data-glyph={key} transform={`translate(${cx} ${y}) rotate(90) translate(${-s * aMidU} ${-s * aMidV})`}>
-        <BookGlyph def={d} x={0} y={0} scale={s * 10} only={g.body} />
+        <BookGlyph def={d} x={0} y={0} scale={s} sw={SW / GLYPH_SCALE} />
       </g>
     ),
     topX: rTop[0],
@@ -1972,6 +1960,7 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
                   );
                 })}
                 {pm.node}
+                {T(motorX - pm.ringR - 6, motorMy + 5, 'M1', 'end')}
                 <path
                   d={`M ${motorX + pm.ringR * 0.72} ${motorMy + pm.ringR * 0.7} H ${railRight} V ${nY - 10}`}
                   stroke={INK}
@@ -2408,7 +2397,7 @@ function renderANSI(sch: Schematic): { node: ReactNode; w: number; h: number } {
                   );
                 })}
                 {pm.node}
-                {!singlePhase && T(mx - pm.ringR - 6, motorMyA + 5, 'M1', 'end')}
+                {T(mx - pm.ringR - 6, motorMyA + 5, 'M1', 'end')}
               </g>
             );
           })()}

@@ -68,7 +68,7 @@ if (!(await serverUp())) {
 }
 
 function checkFn() {
-  const svg = document.querySelector('.liveSchematicPanel .schematicSvg');
+  const svg = document.querySelector('.glyphZone .schematicSvg');
   if (!svg) return { error: 'no schematic svg' };
   const vb = svg.viewBox.baseVal;
   const r = svg.getBoundingClientRect();
@@ -205,10 +205,7 @@ try {
     }, id);
     await new Promise((res) => setTimeout(res, 300));
     for (const norm of ['IEC', 'ANSI']) {
-      await page.evaluate((n) => {
-        const btn = [...document.querySelectorAll('.liveSchematicNorm button')].find((b) => b.textContent.trim() === n);
-        btn?.click();
-      }, norm);
+      await page.evaluate((n) => window.__kka.A.setSettings({ norm: n }), norm);
       await new Promise((res) => setTimeout(res, 250));
       const res = await page.evaluate(checkFn);
       if (res.error) {
