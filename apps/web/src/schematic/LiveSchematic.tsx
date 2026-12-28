@@ -4,8 +4,9 @@
 import { useRef, useState } from 'react';
 import { Minus, Plus, Frame } from 'lucide-react';
 import { A, useStore } from '../store';
-import { deriveSchematic } from './model';
+import { deriveSchematic, type SchEl } from './model';
 import { SchematicDrawing } from './SchematicDrawing';
+import { currentShade, pairKey } from '../sim/analog';
 
 interface View { z: number; x: number; y: number; }
 
@@ -19,6 +20,43 @@ export function LiveSchematic({ onOpenCircuits, statusChip }: { onOpenCircuits: 
   const drag = useRef<{ on: boolean; px: number; py: number; ox: number; oy: number } | null>(null);
 
   const sch = deriveSchematic(st.cables, { zrMode: st.zr.mode });
+  const analog = st.sim?.analog;
+  const on = st.currentView && !!analog;
+  const shadeFor = (el: SchEl): string | null => {
+    if (!on || !analog) return null;
+    let amps = analog.byPair?.[pairKey(el.t1, el.t2)];
+    if (amps === undefined) {
+      const c = analog.components;
+      const up = el.device.toUpperCase();
+      switch (el.kind) {
+        case 'fuseControl': amps = c.breakerControl?.amps; break;
+        case 'fusePower': amps = c.breakerMotor?.amps; break;
+        case 'thermalNC': amps = c.termik?.amps; break;
+        case 'coil':
+          amps = el.device === 'd1' ? c.coilD1?.amps : el.device === 'd2' ? c.coilZR?.amps : c[`coil${up}`]?.amps;
+          break;
+        case 'lamp':
+          amps = el.color === 'kırmızı' ? c.extRed?.amps : el.color === 'yeşil' ? c.extGreen?.amps : el.color === 'sarı' ? c.extYellow?.amps : undefined;
+          break;
+        case 'buttonNC':
+        case 'buttonNO': amps = c[`btn${up}`]?.amps; break;
+        case 'timerNO':
+        case 'timerNC': amps = c.devD2?.amps; break;
+        case 'contactNO':
+        case 'contactNC':
+        case 'powerPole':
+        case 'heater': amps = el.device === 'e' ? c.termik?.amps : c[`dev${up}`]?.amps; break;
+        case 'winding':
+        case 'capacitor':
+        case 'saContact': amps = c.motor?.amps; break;
+        default: amps = undefined;
+      }
+    }
+    if (amps === undefined || amps < 0.005) return null;
+    return currentShade(amps);
+  };
+  const motorReading = analog?.components.motor;
+  const motorShade = on && motorReading && motorReading.amps > 0.005 ? currentShade(motorReading.amps) : null;
   const hasDrawing = sch.branches.length > 0 || sch.power.length > 0;
   const emptyBoard = st.cables.length === 0;
 
@@ -86,7 +124,7 @@ export function LiveSchematic({ onOpenCircuits, statusChip }: { onOpenCircuits: 
           style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}
         >
           {hasDrawing ? (
-            <SchematicDrawing sch={sch} norm={st.settings.norm} />
+            <SchematicDrawing sch={sch} norm={st.settings.norm} shadeFor={shadeFor} motorShade={motorShade} />
           ) : (
             <div className="glyphEmptyBox">
               <p className="glyphEmpty">

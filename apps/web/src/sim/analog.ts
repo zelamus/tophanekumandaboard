@@ -6,6 +6,10 @@ import type { AnalogOutput, AnalogReading, DeviceRuntime, MotorFaz } from './mod
 
 export const CURRENT_MAX_AMPS = 20;
 
+export function pairKey(a: string, b: string): string {
+  return a < b ? `${a}|${b}` : `${b}|${a}`;
+}
+
 export function currentShade(amps: number): string {
   if (amps < 0.005) return '#ffffff';
   const clamped = Math.min(Math.max(amps, 0), CURRENT_MAX_AMPS);
@@ -340,6 +344,15 @@ function computeAnalog(input: AnalogInput): AnalogOutput {
     };
   }
 
+  const byPair: Record<string, number> = {};
+  for (const e of edges) {
+    if (e.a.startsWith('__') || e.b.startsWith('__')) continue;
+    const cur = currentCx(e);
+    const amps = Math.hypot(cur.re, cur.im);
+    const key = pairKey(e.a, e.b);
+    byPair[key] = Math.max(byPair[key] ?? 0, amps);
+  }
+
   const components: Record<string, AnalogReading> = {};
 
   const loadReading = (e: Edge): AnalogReading => {
@@ -508,5 +521,5 @@ function computeAnalog(input: AnalogInput): AnalogOutput {
     };
   }
 
-  return { cables, components };
+  return { cables, components, byPair };
 }

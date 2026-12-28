@@ -484,6 +484,40 @@ try {
     lessThan('T5.10 motor amps <0.05 after b2 release', (await comp('motor'))?.amps, 0.05);
   }
 
+  /* ================= SCHEMATIC ================= */
+  setScenario('SCHEMATIC');
+  await loadPreset('t5');
+  await setCurrent(true);
+  await hold('b2');
+  {
+    const probe = await page.evaluate(() => {
+      const curs = [...document.querySelectorAll('.schCur')];
+      const glyphPaths = [...document.querySelectorAll('.schCur path[fill="#000"]')];
+      const fillOf = (p) => (p ? getComputedStyle(p).fill : null);
+      return {
+        curCount: curs.length,
+        glyphCount: glyphPaths.length,
+        firstGlyphFill: fillOf(glyphPaths[0] ?? null),
+        motorGlyphInside: glyphPaths.length > 0,
+      };
+    });
+    greaterThan('SCHEMATIC.1 at least 3 purple groups in live schematic while running', probe.curCount, 2);
+    greaterThan('SCHEMATIC.2 at least 5 traced glyph paths recolored', probe.glyphCount, 4);
+    check(
+      'SCHEMATIC.3 glyph fill is purple not black',
+      probe.firstGlyphFill !== null && probe.firstGlyphFill !== 'rgb(0, 0, 0)' && probe.firstGlyphFill !== 'rgb(0,0,0)',
+      `got fill=${probe.firstGlyphFill} expected purple rgb (not black)`,
+    );
+  }
+  await screenshot('t5-schematic-running.png', 'SCHEMATIC.4');
+  await releaseBtn('b2');
+  await setCurrent(false);
+  await sleep(400);
+  {
+    const n = await page.evaluate(() => document.querySelectorAll('.schCur').length);
+    eq('SCHEMATIC.5 no purple groups when current view off', n, 0);
+  }
+
   /* ================= T6 ================= */
   setScenario('T6');
   await loadPreset('t6');
@@ -912,6 +946,7 @@ try {
     });
     eq('SOLVER.3 neutral-first cable dir -1 (flow b to a)', out?.cables?.n1?.dir, -1);
     greaterThan('SOLVER.3 neutral-first cable amps >400', out?.cables?.n1?.amps, 400);
+    greaterThan('SOLVER.3 byPair sup.Mp|sup.Rc amps >400', out?.byPair?.['sup.Mp|sup.Rc'], 400);
   }
 
   /* ================= MOBILE ================= */

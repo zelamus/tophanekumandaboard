@@ -54,6 +54,7 @@ export interface AnalogReading {
 export interface AnalogOutput {
   cables: Record<string, AnalogReading>;
   components: Record<string, AnalogReading>;
+  byPair?: Record<string, number>;
 }
 
 export interface SimOutput {
