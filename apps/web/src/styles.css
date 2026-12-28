@@ -3140,6 +3140,7 @@ kbd {
   .settingsBtn { order: 2; }
   .topbarNorm { order: 4; }
   .topbarToggle { order: 4; }
+  .currentToggle { order: 3; }
   .termikAlertBadge { order: 5; }
   .headerCenter { order: 3; flex: 1 1 100%; overflow-x: auto; scrollbar-width: none; }
   .headerCenter::-webkit-scrollbar { display: none; }
@@ -3606,7 +3607,8 @@ kbd {
   width: 160px;
   height: 8px;
   border-radius: 4px;
-  background: linear-gradient(to right, #ffffff, #7b2ff7);
+  /* Stops match currentShade in analog.ts: t = sqrt(A/20), RGB lerps in t. */
+  background: linear-gradient(to right, #ffffff 0%, #decbfd 25%, #bd97fb 50%, #9c63f9 75%, #7b2ff7 100%);
   border: 1px solid var(--apple-border-strong);
 }
 

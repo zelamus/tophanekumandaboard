@@ -431,6 +431,8 @@ try {
     lessThan('T5.1 motor amps <0.05 at start', (await comp('motor'))?.amps, 0.05);
     lessThan('T5.1 coilC1 amps <0.01 at start', (await comp('coilC1'))?.amps, 0.01);
     approx('T5.1 paket amps approx lamp-only 0.261 at start', (await comp('paket'))?.amps, 0.261, 0.07);
+    approx('T5.1 breakerMotor amps approx lamp-only 0.261 at start', (await comp('breakerMotor'))?.amps, 0.261, 0.07);
+    approx('T5.1 breakerControl amps approx red-lamp path 0.261 at start', (await comp('breakerControl'))?.amps, 0.261, 0.07);
   }
   await hold('b2');
   {
@@ -892,6 +894,24 @@ try {
     });
     range('SOLVER.2 motor amps in 1.8..4.5 motorMode 1', out?.components?.motor?.amps, 1.8, 4.5);
     range('SOLVER.2 motor watts in 700..1800 motorMode 1', out?.components?.motor?.watts, 700, 1800);
+  }
+  {
+    // Neutral-first cable (a = sup.Mp at 0 V): energy flows b to a, so dir must be -1.
+    const out = await page.evaluate(async () => {
+      const { solveAnalog } = await import('/src/sim/analog.ts');
+      return solveAnalog({
+        cables: [{ id: 'n1', a: 'sup.Mp', b: 'sup.Rc', color: '#b71c1c' }],
+        pressed: { b1: false, b2: false, b3: false, b4: false },
+        breakers: { motor: true, control: true },
+        paket: true,
+        estop: false,
+        termikArmed: true,
+        dev: { contactors: { c1: false, c2: false, c3: false, c4: false }, d1: false, zr: { energized: false, elapsed: 0, closed: false }, termik: { armed: true } },
+        motorMode: 3,
+      });
+    });
+    eq('SOLVER.3 neutral-first cable dir -1 (flow b to a)', out?.cables?.n1?.dir, -1);
+    greaterThan('SOLVER.3 neutral-first cable amps >400', out?.cables?.n1?.amps, 400);
   }
 
   /* ================= MOBILE ================= */

@@ -325,7 +325,9 @@ function computeAnalog(input: AnalogInput): AnalogOutput {
     if (Math.abs(dirRe) >= 1e-9) {
       dir = dirRe >= 0 ? 1 : -1;
     } else {
-      const fb = -(vb.re * cur.re + vb.im * cur.im);
+      // a sits at the zero reference. Energy flows b to a when the b end
+      // delivers power into the cable, i.e. Re(Vb * conj(I)) is negative.
+      const fb = vb.re * cur.re + vb.im * cur.im;
       if (Math.abs(fb) >= 1e-9) dir = fb >= 0 ? 1 : -1;
       else dir = 1;
     }
@@ -452,10 +454,10 @@ function computeAnalog(input: AnalogInput): AnalogOutput {
   const incidentAll = (nodes: readonly string[]): Edge[] =>
     edges.filter((e) => nodes.includes(e.a) || nodes.includes(e.b));
 
-  // Motor breaker (F3). No internal edges exist. The reading uses the
-  // student cables that touch sup.R/S/T.
+  // Motor breaker (F3). No internal edges exist. The reading covers every
+  // edge at sup.R/S/T, so panel probe lamps count while the motor is off.
   {
-    const amps = input.breakers.motor ? maxCurrent(incidentCables(['sup.R', 'sup.S', 'sup.T'])) : 0;
+    const amps = input.breakers.motor ? maxCurrent(incidentAll(['sup.R', 'sup.S', 'sup.T'])) : 0;
     const volts = maxNodeVolts(['sup.R', 'sup.S', 'sup.T', 'e.m1.a', 'e.m2.a', 'e.m3.a']);
     components.breakerMotor = {
       volts,
@@ -468,7 +470,7 @@ function computeAnalog(input: AnalogInput): AnalogOutput {
 
   // Control breaker
   {
-    const amps = maxCurrent(incidentCables(['sup.Rc']));
+    const amps = input.breakers.control ? maxCurrent(incidentAll(['sup.Rc'])) : 0;
     const volts = vMag('sup.Rc');
     components.breakerControl = {
       volts,
@@ -495,8 +497,8 @@ function computeAnalog(input: AnalogInput): AnalogOutput {
 
   // Emergency stop
   {
-    const amps = maxCurrent(incidentAll(['sup.Rc', 'sup.Mp', 'sup.R', 'sup.S', 'sup.T']));
-    const volts = maxNodeVolts(['sup.Rc', 'sup.Mp', 'sup.R', 'sup.S', 'sup.T']);
+    const amps = maxCurrent(incidentAll(['sup.Rc', 'sup.Mp', 'sup.R', 'sup.S', 'sup.T', 'sup.X', 'sup.X2']));
+    const volts = maxNodeVolts(['sup.Rc', 'sup.Mp', 'sup.R', 'sup.S', 'sup.T', 'sup.X', 'sup.X2']);
     components.estop = {
       volts,
       amps,
