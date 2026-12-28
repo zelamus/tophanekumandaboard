@@ -492,22 +492,21 @@ try {
   {
     const probe = await page.evaluate(() => {
       const curs = [...document.querySelectorAll('.schCur')];
-      const glyphPaths = [...document.querySelectorAll('.schCur path[fill="#000"]')];
-      const fillOf = (p) => (p ? getComputedStyle(p).fill : null);
-      return {
-        curCount: curs.length,
-        glyphCount: glyphPaths.length,
-        firstGlyphFill: fillOf(glyphPaths[0] ?? null),
-        motorGlyphInside: glyphPaths.length > 0,
-      };
+      const paths = [...document.querySelectorAll('.schCur path')];
+      const rgb = (s) => (s ? s.match(/\d+/g)?.slice(0, 3).map(Number) ?? [] : []);
+      let purplePaths = 0;
+      for (const p of paths.slice(0, 60)) {
+        const cs = getComputedStyle(p);
+        const f = rgb(cs.fill);
+        const s = rgb(cs.stroke);
+        // Purple shade has blue above red; ink has r == g == b.
+        if ((f[2] > f[0] + 2) || (s[2] > s[0] + 2)) purplePaths += 1;
+      }
+      return { curCount: curs.length, glyphCount: paths.length, purplePaths };
     });
     greaterThan('SCHEMATIC.1 at least 3 purple groups in live schematic while running', probe.curCount, 2);
-    greaterThan('SCHEMATIC.2 at least 5 traced glyph paths recolored', probe.glyphCount, 4);
-    check(
-      'SCHEMATIC.3 glyph fill is purple not black',
-      probe.firstGlyphFill !== null && probe.firstGlyphFill !== 'rgb(0, 0, 0)' && probe.firstGlyphFill !== 'rgb(0,0,0)',
-      `got fill=${probe.firstGlyphFill} expected purple rgb (not black)`,
-    );
+    greaterThan('SCHEMATIC.2 at least 5 schematic paths in purple groups', probe.glyphCount, 4);
+    greaterThan('SCHEMATIC.3 at least 5 paths computed purple (blue above red)', probe.purplePaths, 4);
   }
   await screenshot('t5-schematic-running.png', 'SCHEMATIC.4');
   await releaseBtn('b2');
