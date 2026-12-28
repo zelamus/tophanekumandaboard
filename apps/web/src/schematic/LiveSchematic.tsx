@@ -47,8 +47,14 @@ export function LiveSchematic({ onOpenCircuits, statusChip }: { onOpenCircuits: 
         case 'powerPole':
         case 'heater': amps = el.device === 'e' ? c.termik?.amps : c[`dev${up}`]?.amps; break;
         case 'winding':
-        case 'capacitor':
-        case 'saContact': amps = c.motor?.amps; break;
+          // Windings carry only t1 (sup.U main / sup.V auxiliary); take each
+          // winding current from its own terminal pair to sup.W.
+          amps = el.numIec === 'U'
+            ? analog.byPair?.[pairKey('sup.U', 'sup.W')]
+            : analog.byPair?.[pairKey('sup.V', 'sup.W')];
+          break;
+        case 'saContact': amps = analog.byPair?.[pairKey('sup.V', 'sup.W')]; break;
+        case 'capacitor': amps = c.motor?.amps; break;
         default: amps = undefined;
       }
     }

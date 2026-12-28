@@ -350,7 +350,7 @@ function computeAnalog(input: AnalogInput): AnalogOutput {
     const cur = currentCx(e);
     const amps = Math.hypot(cur.re, cur.im);
     const key = pairKey(e.a, e.b);
-    byPair[key] = Math.max(byPair[key] ?? 0, amps);
+    byPair[key] = (byPair[key] ?? 0) + amps;
   }
 
   const components: Record<string, AnalogReading> = {};

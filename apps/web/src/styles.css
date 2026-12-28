@@ -3150,7 +3150,8 @@ kbd {
     text-overflow: ellipsis;
   }
   .noticeStack {
-    top: calc(var(--header-height) * 2 + env(safe-area-inset-top, 0px) + 12px);
+    /* Clear the wrapped two-row header plus the tools row that order 3 creates. */
+    top: calc(var(--header-height) * 2 + 36px + env(safe-area-inset-top, 0px) + 12px);
     left: 8px;
     right: 8px;
     max-width: none;
@@ -3607,8 +3608,8 @@ kbd {
   width: 160px;
   height: 8px;
   border-radius: 4px;
-  /* Stops match currentShade in analog.ts: t = sqrt(A/20), RGB lerps in t. */
-  background: linear-gradient(to right, #ffffff 0%, #decbfd 25%, #bd97fb 50%, #9c63f9 75%, #7b2ff7 100%);
+  /* Stops are currentShade(a) at 0/5/10/15/20 A: t = sqrt(A/20), RGB lerps in t. */
+  background: linear-gradient(to right, #ffffff 0%, #bd97fb 25%, #a26cf9 50%, #8d4bf8 75%, #7b2ff7 100%);
   border: 1px solid var(--apple-border-strong);
 }
 
