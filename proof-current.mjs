@@ -739,11 +739,18 @@ try {
   setScenario('T16');
   await loadPreset('t16');
   await setCurrent(true);
-  await tap('b2', 400);
+  await hold('b2');
+  {
+    const during = await simDev();
+    eq('T16.1 c1 true while b2 held (start pulse)', during?.contactors?.c1, true);
+    eq('T16.1 c3 true while b2 held', during?.contactors?.c3, true);
+  }
+  await releaseBtn('b2');
   {
     eq('T16.1 motor.running true after first b2 tap', (await simMotor())?.running, true);
     const dev = await simDev();
-    eq('T16.1 c1 true after first b2 tap', dev?.contactors?.c1, true);
+    // K3 NC opens the K1 start branch once K3 seals, so K1 drops after release (behave.mjs T16 design).
+    eq('T16.1 c1 false after release (K1 pulse dropped, K3 sealed)', dev?.contactors?.c1, false);
     eq('T16.1 c3 true after first b2 tap', dev?.contactors?.c3, true);
     approx('T16.1 motor amps after first b2 tap', (await comp('motor'))?.amps, 7.7, 1.8);
   }
