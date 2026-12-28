@@ -7,7 +7,7 @@
 //          inside a dashed box with a legend.
 //   ANSI - the windings are ladder rungs on the same R / Mp rails as the control
 //          rung, each starting with the M contact. No separate power section.
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { SchEl, Schematic } from './model';
 import { BOOK_GLYPHS, BookGlyph } from './bookGlyphs';
 import { GLYPH_GEOM } from './glyphGeom';
@@ -22,6 +22,8 @@ const FS = 15;
 let SW = 2.4;
 // Timer symbol delay mode, set per render from the schematic model.
 let timerOff = false;
+let shadeForEl: ((el: SchEl) => string | null) | null = null;
+let motorShadeNow: string | null = null;
 // Dashed column guide x positions for the current IEC render (label placement).
 let IEC_SEPS: number[] = [];
 const SWB = 3;
@@ -79,6 +81,23 @@ const MOTOR_RING: Record<string, { cx: number; cy: number; r: number; topTips: n
 };
 
 function placedMotor(
+  key: string,
+  mx: number,
+  my: number,
+): { node: ReactNode; topTip: (i: number) => [number, number]; ringR: number } | null {
+  const res = placedMotorInner(key, mx, my);
+  if (!res || !motorShadeNow) return res;
+  return {
+    ...res,
+    node: (
+      <g className="schCur" style={{ '--sch': motorShadeNow } as CSSProperties}>
+        {res.node}
+      </g>
+    ),
+  };
+}
+
+function placedMotorInner(
   key: string,
   mx: number,
   my: number,
@@ -684,6 +703,16 @@ function iecBoundaries(
 /* ==================== IEC glyphs ==================== */
 
 function iecGlyph(el: SchEl, x: number, yTop: number, yBot: number, k?: string): ReactNode {
+  const sh = shadeForEl?.(el) ?? null;
+  const node = iecGlyphInner(el, x, yTop, yBot, k);
+  return sh ? (
+    <g key={k ?? el.key} className="schCur" style={{ '--sch': sh } as CSSProperties}>
+      {node}
+    </g>
+  ) : node;
+}
+
+function iecGlyphInner(el: SchEl, x: number, yTop: number, yBot: number, k?: string): ReactNode {
   const mid = (yTop + yBot) / 2;
   const ref = el.refIec;
   const numParts = el.numIec ? el.numIec.split('-') : undefined;
@@ -940,6 +969,16 @@ let ansiButtonLabels = new Map<string, string>();
 let iecButtonNumbers = new Map<string, number>();
 
 function ansiGlyph(el: SchEl, y: number, xL: number, xR: number, k?: string): ReactNode {
+  const sh = shadeForEl?.(el) ?? null;
+  const node = ansiGlyphInner(el, y, xL, xR, k);
+  return sh ? (
+    <g key={k ?? el.key} className="schCur" style={{ '--sch': sh } as CSSProperties}>
+      {node}
+    </g>
+  ) : node;
+}
+
+function ansiGlyphInner(el: SchEl, y: number, xL: number, xR: number, k?: string): ReactNode {
   const mid = (xL + xR) / 2;
   const ref = el.refAnsi;
   const lead = (a: number, b: number, w: number = SW) => (
@@ -2428,7 +2467,19 @@ function renderANSI(sch: Schematic): { node: ReactNode; w: number; h: number } {
   };
 }
 
-export function SchematicDrawing({ sch, norm }: { sch: Schematic; norm: Norm }) {
+export function SchematicDrawing({
+  sch,
+  norm,
+  shadeFor,
+  motorShade,
+}: {
+  sch: Schematic;
+  norm: Norm;
+  shadeFor?: (el: SchEl) => string | null;
+  motorShade?: string | null;
+}) {
+  shadeForEl = shadeFor ?? null;
+  motorShadeNow = motorShade ?? null;
   const r = norm === 'IEC' ? renderIEC(sch) : renderANSI(sch);
   return <>{r.node}<style>{`.schematicSvg text{pointer-events:none}`}</style></>;
 }

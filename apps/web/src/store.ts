@@ -31,6 +31,8 @@ export interface SettingsShape {
   norm: SchematicNorm;
   /** Güç uçlarına (R/S/T ve U/V/W) bağlı kabloları panoda gizle; kumanda R'si (Rc) etkilenmez */
   hidePower: boolean;
+  /** Akım animasyonu açık mı */
+  akimAnim: boolean;
 }
 
 export type ThemePref = SettingsShape['theme'];
@@ -117,6 +119,8 @@ export interface AppState {
   /** hareket modunda elde taşınan kablo ucu (null = elde değil) */
   carry: Carry | null;
   sim: SimOutput | null;
+  /** Akım görünümü açık mı — ayarlara girmez, kalıcı değildir */
+  currentView: boolean;
   /** Doküman/preset yükleme ya da kablo temizliğinde artar → sim motoru sıfırlanır */
   simEpoch: number;
   /** Termik sıfırlamada artar → uğuldama sayacı yeni pencere alır (bobin/ZR İÇİNE DOKUNMAZ) */
@@ -140,6 +144,7 @@ const DEFAULT_SETTINGS: SettingsShape = {
   uiScale: 1,
   norm: 'IEC',
   hidePower: false,
+  akimAnim: false,
 };
 
 /** Arayüz ölçeğini güvenli aralığa indirger (0.8..1.4, %5 adımlı) */
@@ -190,6 +195,7 @@ function loadAyar(): SettingsShape {
       uiScale: sanitizeUiScale(j.uiScale),
       norm: sanitizeNorm(j.norm),
       hidePower: j.hidePower === true,
+      akimAnim: j.akimAnim === true,
     };
   } catch {
     applyTheme(resolveTheme(DEFAULT_SETTINGS.theme));
@@ -392,6 +398,7 @@ let state: AppState = {
   selCable: null,
   carry: null,
   sim: null,
+  currentView: false,
   simEpoch: 0,
   stallEpoch: 0,
   undoDepth: 0,
@@ -635,6 +642,8 @@ export const A = {
 
   setSim(sim: SimOutput): void { patch({ sim }); },
 
+  setCurrentView(v: boolean): void { patch({ currentView: v }); },
+
   /** Kayıt yüklemesi — mevcut pano dilimi geri alınabilir yığına yazılır; gerçekten yüklediyse true */
   loadDoc(doc: DocShape | null): boolean {
     const migrated = doc ? migrateDoc(doc) : null;
@@ -681,6 +690,7 @@ export const A = {
       uiScale: typeof ayar.uiScale === 'number' ? sanitizeUiScale(ayar.uiScale) : state.settings.uiScale,
       norm: sanitizeNorm(ayar.norm ?? state.settings.norm),
       hidePower: typeof ayar.hidePower === 'boolean' ? ayar.hidePower : state.settings.hidePower,
+      akimAnim: typeof ayar.akimAnim === 'boolean' ? ayar.akimAnim : state.settings.akimAnim,
     };
     patch({
       cables: (doc.cables ?? []).filter((c) => c && c.a && c.b),

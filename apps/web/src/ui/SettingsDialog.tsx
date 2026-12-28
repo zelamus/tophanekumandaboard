@@ -118,6 +118,13 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             </span>
             <Switch on={s.vurgula} label="Terminal Uç Vurgusu" describedBy="sw-vurgula-desc" onToggle={() => A.setSettings({ vurgula: !s.vurgula })} />
           </div>
+          <div className="switchRow settingSwitchRow">
+            <span className="settingText">
+              <span className="switchLabel" id="sw-akim-anim">Akım Akış Animasyonu <span className="settingBadge">Deneysel</span></span>
+              <span className="switchDesc" id="sw-akim-anim-desc">Deneysel — Akım görünümü açıkken hareketli akış çizgileri gösterir</span>
+            </span>
+            <Switch on={s.akimAnim} label="Akım Akış Animasyonu" describedBy="sw-akim-anim-desc" onToggle={() => A.setSettings({ akimAnim: !s.akimAnim })} />
+          </div>
         </div>
       </Row>
 

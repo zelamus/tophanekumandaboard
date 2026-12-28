@@ -43,6 +43,20 @@ export interface TimerConfig {
   mode: 'düz' | 'ters'; // düz: enerjide gecikmeli kapanır (on-delay); ters: enerjide hemen kapanır, enerjiden sonra gecikmeli açılır (off-delay)
 }
 
+export interface AnalogReading {
+  volts: number;
+  amps: number;
+  watts: number;
+  drop: number;
+  dir: 1 | -1;
+}
+
+export interface AnalogOutput {
+  cables: Record<string, AnalogReading>;
+  components: Record<string, AnalogReading>;
+  byPair?: Record<string, number>;
+}
+
 export interface SimOutput {
   /** terminal → ulaşılabilen potansiyeller */
   pot: Map<string, Pot[]>;
@@ -70,4 +84,6 @@ export interface SimOutput {
   };
   /** bobin relaxation 12 adımda oturmadı (kontaktör çakması — devre salınıyor) */
   unstable: boolean;
+  /** Analog akım çözümü — her kablo ve bileşen için okumalar */
+  analog?: AnalogOutput;
 }

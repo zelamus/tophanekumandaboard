@@ -3140,6 +3140,7 @@ kbd {
   .settingsBtn { order: 2; }
   .topbarNorm { order: 4; }
   .topbarToggle { order: 4; }
+  .currentToggle { order: 3; }
   .termikAlertBadge { order: 5; }
   .headerCenter { order: 3; flex: 1 1 100%; overflow-x: auto; scrollbar-width: none; }
   .headerCenter::-webkit-scrollbar { display: none; }
@@ -3149,7 +3150,8 @@ kbd {
     text-overflow: ellipsis;
   }
   .noticeStack {
-    top: calc(var(--header-height) * 2 + env(safe-area-inset-top, 0px) + 12px);
+    /* Clear the wrapped two-row header plus the tools row that order 3 creates. */
+    top: calc(var(--header-height) * 2 + 36px + env(safe-area-inset-top, 0px) + 12px);
     left: 8px;
     right: 8px;
     max-width: none;
@@ -3500,4 +3502,140 @@ kbd {
     color: var(--text);
     border-color: var(--border-strong);
   }
+}
+
+/* ================================================================
+   Akım görünümü — mor katman, akış animasyonu, lejant, ipucu
+   ================================================================ */
+
+/* Akım açıkken mor dolgu — sigorta pill diliyle aynı biçimde */
+.breakerPill.currentToggle.active {
+  background: #7b2ff7;
+  color: #ffffff;
+  box-shadow: 0 0 8px rgba(123, 47, 247, 0.55);
+}
+
+.breakerPill.currentToggle svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+/* Akış çizgileri: kesikli çizgi anakronizasyonu kayar */
+.currentFlow {
+  animation-name: currentFlowAnim;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes currentFlowAnim {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -48; }
+}
+
+/* Akım ipucu — pano içinde imleci izler, tıklanmaz */
+.currentTooltip {
+  position: absolute;
+  z-index: 30;
+  pointer-events: none;
+  min-width: 172px;
+  max-width: 230px;
+  background: var(--apple-surface-solid);
+  border: 1px solid var(--apple-border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--apple-shadow-md);
+  padding: 10px 12px;
+  font-size: 12px;
+  color: var(--apple-label-primary);
+}
+
+.currentTooltipTitle {
+  font-weight: 650;
+  margin-bottom: 6px;
+}
+
+.currentTooltipRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 1px 0;
+  color: var(--apple-label-secondary);
+}
+
+.currentTooltipVal {
+  color: var(--apple-label-primary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.currentTooltipExtra {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--apple-separator);
+  font-size: 11px;
+}
+
+.currentTooltipExtraLabel {
+  font-weight: 600;
+  color: #9a5cff;
+  margin-bottom: 3px;
+}
+
+/* Akım lejantı — pano sol-alt köşesi */
+.currentLegend {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 12;
+  pointer-events: none;
+  background: var(--apple-surface);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid var(--apple-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--apple-shadow-sm);
+  padding: 9px 12px 7px;
+}
+
+.currentLegendCaption {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--apple-label-secondary);
+  margin-bottom: 6px;
+}
+
+.currentLegendBar {
+  width: 160px;
+  height: 8px;
+  border-radius: 4px;
+  /* Stops are currentShade(a) at 0/5/10/15/20 A: t = sqrt(A/20), RGB lerps in t. */
+  background: linear-gradient(to right, #ffffff 0%, #bd97fb 25%, #a26cf9 50%, #8d4bf8 75%, #7b2ff7 100%);
+  border: 1px solid var(--apple-border-strong);
+}
+
+.currentLegendLabels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: var(--apple-label-tertiary);
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.schCur path[fill="#000"] { fill: var(--sch); stroke: none; }
+.schCur [fill="#1c1c1e"] { fill: var(--sch); }
+.schCur path:not([fill="#000"]):not([fill="#efe9d6"]), .schCur rect, .schCur circle, .schCur line { stroke: var(--sch); }
+.schCur path[fill="#efe9d6"] { stroke: none; }
+
+/* Deneysel rozeti — ayarlar anahtarı */
+.settingBadge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(123, 47, 247, 0.16);
+  color: #9a5cff;
+  font-size: 10px;
+  font-weight: 700;
+  vertical-align: middle;
 }
