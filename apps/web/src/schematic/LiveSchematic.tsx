@@ -63,6 +63,8 @@ export function LiveSchematic({ onOpenCircuits, statusChip }: { onOpenCircuits: 
   };
   const motorReading = analog?.components.motor;
   const motorShade = on && motorReading && motorReading.amps > 0.005 ? currentShade(motorReading.amps) : null;
+  const termikReading = analog?.components.termik;
+  const termikShade = on && termikReading && termikReading.amps > 0.005 ? currentShade(termikReading.amps) : null;
   const hasDrawing = sch.branches.length > 0 || sch.power.length > 0;
   const emptyBoard = st.cables.length === 0;
 
@@ -130,7 +132,7 @@ export function LiveSchematic({ onOpenCircuits, statusChip }: { onOpenCircuits: 
           style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}
         >
           {hasDrawing ? (
-            <SchematicDrawing sch={sch} norm={st.settings.norm} shadeFor={shadeFor} motorShade={motorShade} />
+            <SchematicDrawing sch={sch} norm={st.settings.norm} shadeFor={shadeFor} motorShade={motorShade} termikShade={termikShade} />
           ) : (
             <div className="glyphEmptyBox">
               <p className="glyphEmpty">

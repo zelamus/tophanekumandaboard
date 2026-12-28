@@ -24,6 +24,7 @@ let SW = 2.4;
 let timerOff = false;
 let shadeForEl: ((el: SchEl) => string | null) | null = null;
 let motorShadeNow: string | null = null;
+let termikShadeNow: string | null = null;
 // Dashed column guide x positions for the current IEC render (label placement).
 let IEC_SEPS: number[] = [];
 const SWB = 3;
@@ -117,6 +118,17 @@ function placedMotorInner(
     topTip: (i: number): [number, number] => [tx + s * (m.topTips[i] ?? m.cx), ty + s * m.topY],
     ringR: s * m.r,
   };
+}
+
+// Current-view wrapper for directly drawn groups (heater boxes sit outside
+// iecGlyph/ansiGlyph, so they need the same schCur group placedMotor uses).
+function schCurWrap(shade: string | null, children: ReactNode): ReactNode {
+  if (!shade) return <>{children}</>;
+  return (
+    <g className="schCur" style={{ '--sch': shade } as CSSProperties}>
+      {children}
+    </g>
+  );
 }
 
 /* ==================== Winding-motor parts (drawn symbols, no traced glyph) ==================== */
@@ -1372,14 +1384,18 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
   const showOL = flatRes.showOL && flat.length > 0 && !hasWindIEC;
   const windHeaterBox = (x: number, k: string) => (
     <g key={k}>
-      <rect x={x - 20} y={hBoxTop} width={40} height={hBoxH} fill="none" stroke={INK} strokeWidth={SW} />
-      <path
-        d={`M ${x} ${hBoxTop} V ${hBoxCy - 8} M ${x} ${hBoxCy + 8} V ${hBoxBot}`}
-        stroke={INK}
-        strokeWidth={SW}
-        fill="none"
-      />
-      <path d={`M ${x} ${hBoxCy - 8} h -10 v 16 h 10`} stroke={INK} strokeWidth={SW} fill="none" />
+      {schCurWrap(termikShadeNow ?? motorShadeNow, (
+        <>
+          <rect x={x - 20} y={hBoxTop} width={40} height={hBoxH} fill="none" stroke={INK} strokeWidth={SW} />
+          <path
+            d={`M ${x} ${hBoxTop} V ${hBoxCy - 8} M ${x} ${hBoxCy + 8} V ${hBoxBot}`}
+            stroke={INK}
+            strokeWidth={SW}
+            fill="none"
+          />
+          <path d={`M ${x} ${hBoxCy - 8} h -10 v 16 h 10`} stroke={INK} strokeWidth={SW} fill="none" />
+        </>
+      ))}
       {T(x + 7, hBoxTop - 6, '1', 'start', 12)}
       {T(x + 7, hBoxBot + 36, '2', 'start', 12)}
       {T(x - 25, hBoxCy + 4, 'F4', 'end', 13)}
@@ -1951,23 +1967,29 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
         )}
         {showOL && (
           <g key="iec-olbox">
-            <rect
-              x={Math.min(...terms.map((t) => termX.get(t) ?? centerX)) - 26}
-              y={olY}
-              width={Math.max(...terms.map((t) => termX.get(t) ?? centerX)) - Math.min(...terms.map((t) => termX.get(t) ?? centerX)) + 52}
-              height={olH}
-              fill="none"
-              stroke={INK}
-              strokeWidth={SW}
-            />
+            {schCurWrap(termikShadeNow, (
+              <rect
+                x={Math.min(...terms.map((t) => termX.get(t) ?? centerX)) - 26}
+                y={olY}
+                width={Math.max(...terms.map((t) => termX.get(t) ?? centerX)) - Math.min(...terms.map((t) => termX.get(t) ?? centerX)) + 52}
+                height={olH}
+                fill="none"
+                stroke={INK}
+                strokeWidth={SW}
+              />
+            ))}
             {terms.map((t) => {
               const tx = termX.get(t) ?? centerX;
               const pIdx = t === 'U' ? 0 : t === 'V' ? 1 : 2;
               const hyMid = olY + olH / 2;
               return (
                 <g key={`iec-ol-${t}`}>
-                  <path d={`M ${tx} ${olY} V ${hyMid - 8} M ${tx} ${hyMid + 8} V ${olBot}`} stroke={INK} strokeWidth={SW} fill="none" />
-                  <path d={`M ${tx} ${hyMid - 8} h -10 v 16 h 10`} stroke={INK} strokeWidth={SW} fill="none" />
+                  {schCurWrap(termikShadeNow, (
+                    <>
+                      <path d={`M ${tx} ${olY} V ${hyMid - 8} M ${tx} ${hyMid + 8} V ${olBot}`} stroke={INK} strokeWidth={SW} fill="none" />
+                      <path d={`M ${tx} ${hyMid - 8} h -10 v 16 h 10`} stroke={INK} strokeWidth={SW} fill="none" />
+                    </>
+                  ))}
                   {T(tx + 7, olY - 10, `${2 * pIdx + 1}`, 'start')}
                   {T(tx + 7, olBot + 17, `${2 * pIdx + 2}`, 'start')}
                 </g>
@@ -2169,13 +2191,17 @@ function renderANSI(sch: Schematic): { node: ReactNode; w: number; h: number } {
           )}
           <path d={`M ${xL} ${olWindBot} V ${railBot}`} strokeWidth={SW} />
           <g key="ansi-wind-heater">
-            <rect x={xL - 22} y={olWindTop} width={44} height={olWindH} stroke={INK} strokeWidth={SW} />
-            <path
-              d={`M ${xL} ${olWindTop} q -10 8 0 16 q 10 8 0 16`}
-              stroke={INK}
-              strokeWidth={SW}
-              fill="none"
-            />
+            {schCurWrap(termikShadeNow, (
+              <>
+                <rect x={xL - 22} y={olWindTop} width={44} height={olWindH} stroke={INK} strokeWidth={SW} />
+                <path
+                  d={`M ${xL} ${olWindTop} q -10 8 0 16 q 10 8 0 16`}
+                  stroke={INK}
+                  strokeWidth={SW}
+                  fill="none"
+                />
+              </>
+            ))}
             {T(xL - 28, olWindTop + 20, 'OL', 'end', 13)}
           </g>
         </>
@@ -2391,23 +2417,27 @@ function renderANSI(sch: Schematic): { node: ReactNode; w: number; h: number } {
             const boxR = Math.max(...olXs) + 24;
             return (
               <g key="ansi-olbox">
-                <rect
-                  x={boxL}
-                  y={olYA}
-                  width={boxR - boxL}
-                  height={40}
-                  fill="none"
-                  stroke={INK}
-                  strokeWidth={SW}
-                />
-                {olXs.map((x, i) => (
-                  <path
-                    key={`ansi-ol-${i}`}
-                    d={`M ${x} ${olYA} q -10 10 0 20 q 10 10 0 20`}
-                    stroke={INK}
-                    strokeWidth={SW}
-                    fill="none"
-                  />
+                {schCurWrap(termikShadeNow, (
+                  <>
+                    <rect
+                      x={boxL}
+                      y={olYA}
+                      width={boxR - boxL}
+                      height={40}
+                      fill="none"
+                      stroke={INK}
+                      strokeWidth={SW}
+                    />
+                    {olXs.map((x, i) => (
+                      <path
+                        key={`ansi-ol-${i}`}
+                        d={`M ${x} ${olYA} q -10 10 0 20 q 10 10 0 20`}
+                        stroke={INK}
+                        strokeWidth={SW}
+                        fill="none"
+                      />
+                    ))}
+                  </>
                 ))}
                 {T(boxL - 8, olYA + 25, 'OL', 'end')}
               </g>
@@ -2472,14 +2502,17 @@ export function SchematicDrawing({
   norm,
   shadeFor,
   motorShade,
+  termikShade,
 }: {
   sch: Schematic;
   norm: Norm;
   shadeFor?: (el: SchEl) => string | null;
   motorShade?: string | null;
+  termikShade?: string | null;
 }) {
   shadeForEl = shadeFor ?? null;
   motorShadeNow = motorShade ?? null;
+  termikShadeNow = termikShade ?? null;
   const r = norm === 'IEC' ? renderIEC(sch) : renderANSI(sch);
   return <>{r.node}<style>{`.schematicSvg text{pointer-events:none}`}</style></>;
 }
