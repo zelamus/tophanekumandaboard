@@ -1384,7 +1384,7 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
   const showOL = flatRes.showOL && flat.length > 0 && !hasWindIEC;
   const windHeaterBox = (x: number, k: string) => (
     <g key={k}>
-      {schCurWrap(termikShadeNow ?? motorShadeNow, (
+      {schCurWrap(termikShadeNow, (
         <>
           <rect x={x - 20} y={hBoxTop} width={40} height={hBoxH} fill="none" stroke={INK} strokeWidth={SW} />
           <path
