@@ -63,8 +63,14 @@ export function LiveSchematic({ onOpenCircuits, statusChip }: { onOpenCircuits: 
   };
   const motorReading = analog?.components.motor;
   const motorShade = on && motorReading && motorReading.amps > 0.005 ? currentShade(motorReading.amps) : null;
-  const termikReading = analog?.components.termik;
-  const termikShade = on && termikReading && termikReading.amps > 0.005 ? currentShade(termikReading.amps) : null;
+  // Heater boxes shade from main-pole currents only. The aggregate termik
+  // reading also includes the 95-96 control contacts, which do not flow
+  // through the heater elements.
+  const heaterPoleAmps = (['e.m1', 'e.m2', 'e.m3'] as const)
+    .map((m) => analog?.byPair?.[pairKey(`${m}.a`, `${m}.b`)] ?? 0)
+    .reduce((a, b) => Math.max(a, b), 0);
+  const heaterAmps = analog?.byPair ? heaterPoleAmps : analog?.components.termik?.amps;
+  const termikShade = on && heaterAmps !== undefined && heaterAmps > 0.005 ? currentShade(heaterAmps) : null;
   const hasDrawing = sch.branches.length > 0 || sch.power.length > 0;
   const emptyBoard = st.cables.length === 0;
 
