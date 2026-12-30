@@ -487,15 +487,19 @@ try {
       };
     });
     eqColor('T5.8b green lens keeps original lit shade (lamp exempt)', exemptProbe.greenLensFill, 'rgb(109,187,132)');
+    // Exact expected colors: off lamps take shade(color, -0.52); ctrl lamp is
+    // lit in T5 (sup.Rc live). Any purple tint, intermediate or max, fails.
+    const darkened = ['rgb(111,11,15)', 'rgb(11,93,36)', 'rgb(125,80,12)', 'rgb(111,11,15)', 'rgb(122,122,122)'];
+    const lpExpected = ['#d9141c', '#17b34a', '#f0a21a', '#d9141c', '#f2f2f2'];
     check(
-      'T5.8c no button cap takes purple (button exempt)',
-      exemptProbe.btColors.length >= 4 && exemptProbe.btColors.every((c) => c !== '#7b2ff7' && !(c ?? '').startsWith('rgb(123')),
-      `got btColors=${JSON.stringify(exemptProbe.btColors)} expected original body colors`,
+      'T5.8c button caps equal exact body colors (button exempt)',
+      exemptProbe.btColors.length === 4 && exemptProbe.btColors.every((c, i) => c === ['#d9141c', '#1f9a77', '#d9141c', '#1f9a77'][i]),
+      `got btColors=${JSON.stringify(exemptProbe.btColors)} expected ["#d9141c","#1f9a77","#d9141c","#1f9a77"]`,
     );
     check(
-      'T5.8d panel lamps keep original colors (lamp exempt)',
-      exemptProbe.lpColors.length >= 5 && exemptProbe.lpColors.every((c) => !(c ?? '').startsWith('#') || ['#d9141c', '#17b34a', '#f0a21a', '#f2f2f2'].some((o) => c === o || (c ?? '').startsWith('rgb'))),
-      `got lpColors=${JSON.stringify(exemptProbe.lpColors)} expected lamp colors or darkened shades only`,
+      'T5.8d panel lamps equal exact lit/darkened colors (lamp exempt)',
+      exemptProbe.lpColors.length === 5 && exemptProbe.lpColors.every((c, i) => c === lpExpected[i] || c === darkened[i]),
+      `got lpColors=${JSON.stringify(exemptProbe.lpColors)} expected lit colors or their -0.52 darkened shades, index by index`,
     );
   }
   await screenshot('t5-running.png', 'T5.9');
