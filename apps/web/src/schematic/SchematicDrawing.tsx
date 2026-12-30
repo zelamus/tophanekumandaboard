@@ -2004,7 +2004,7 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
                 {terms.map((t, i) => {
                   const tx = termX.get(t) ?? centerX;
                   const [tipX, tipY] = pm.topTip(i);
-                  return (
+                  return schCurWrap(motorShadeNow, (
                     <path
                       key={`iec-mw-${t}`}
                       d={`M ${tx} ${belowY} V ${jogY} H ${tipX} V ${tipY}`}
@@ -2012,7 +2012,7 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
                       strokeWidth={SW}
                       fill="none"
                     />
-                  );
+                  ));
                 })}
                 {pm.node}
                 {T(motorX - pm.ringR - 6, motorMy + 5, 'M1', 'end')}
@@ -2449,7 +2449,7 @@ function renderANSI(sch: Schematic): { node: ReactNode; w: number; h: number } {
               <g key="ansi-motor">
                 {wires.map(({ x, i, key }) => {
                   const [tipX, tipY] = pm.topTip(i);
-                  return (
+                  return schCurWrap(motorShadeNow, (
                     <path
                       key={`ansi-mw-${key}`}
                       d={`M ${x} ${belowYA} V ${jogY} H ${tipX} V ${tipY}`}
@@ -2457,7 +2457,7 @@ function renderANSI(sch: Schematic): { node: ReactNode; w: number; h: number } {
                       strokeWidth={SW}
                       fill="none"
                     />
-                  );
+                  ));
                 })}
                 {pm.node}
                 {T(mx - pm.ringR - 6, motorMyA + 5, 'M1', 'end')}
