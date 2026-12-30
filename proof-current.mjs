@@ -532,9 +532,12 @@ try {
       const inCur = (sel) => document.querySelectorAll(`.schCur ${sel}`).length;
       const diffOf = (p) => {
         const cs = getComputedStyle(p);
-        const chan = (s) => s.split(',').map((x) => parseInt(x, 10));
+        const chan = (s) => { const a = s.split(',').map((x) => parseInt(x, 10)); return a.every(Number.isFinite) ? a : null; };
         const f = chan(cs.fill); const s = chan(cs.stroke);
-        return Math.max(f[2] - f[0], s[2] - s[0]);
+        const diffs = [];
+        if (f) diffs.push(f[2] - f[0]);
+        if (s) diffs.push(s[2] - s[0]);
+        return diffs.length ? Math.max(...diffs) : -1;
       };
       const maxDiff = (sel) => {
         const ps = [...document.querySelectorAll(`.schCur ${sel} path`)].slice(0, 40);
@@ -578,9 +581,12 @@ try {
     const stopped = await page.evaluate(() => {
       const diffOf = (p) => {
         const cs = getComputedStyle(p);
-        const chan = (s) => s.split(',').map((x) => parseInt(x, 10));
+        const chan = (s) => { const a = s.split(',').map((x) => parseInt(x, 10)); return a.every(Number.isFinite) ? a : null; };
         const f = chan(cs.fill); const s = chan(cs.stroke);
-        return Math.max(f[2] - f[0], s[2] - s[0]);
+        const diffs = [];
+        if (f) diffs.push(f[2] - f[0]);
+        if (s) diffs.push(s[2] - s[0]);
+        return diffs.length ? Math.max(...diffs) : -1;
       };
       const maxDiff = (sel) => {
         const ps = [...document.querySelectorAll(`.schCur ${sel} path`)].slice(0, 40);
