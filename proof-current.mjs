@@ -489,7 +489,7 @@ try {
     eqColor('T5.8b green lens keeps original lit shade (lamp exempt)', exemptProbe.greenLensFill, 'rgb(109,187,132)');
     // Exact expected colors: off lamps take shade(color, -0.52); ctrl lamp is
     // lit in T5 (sup.Rc live). Any purple tint, intermediate or max, fails.
-    const darkened = ['rgb(111,11,15)', 'rgb(11,93,36)', 'rgb(125,80,12)', 'rgb(111,11,15)', 'rgb(122,122,122)'];
+    const darkened = ['rgb(104,10,13)', 'rgb(11,86,36)', 'rgb(115,78,12)', 'rgb(104,10,13)', 'rgb(116,116,116)'];
     const lpExpected = ['#d9141c', '#17b34a', '#f0a21a', '#d9141c', '#f2f2f2'];
     check(
       'T5.8c button caps equal exact body colors (button exempt)',
