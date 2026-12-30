@@ -999,7 +999,7 @@ try {
     eqColor("SOLVER.4 currentShade(10) is '#6728d0'", mids.a10, '#6728d0');
     check(
       'SOLVER.4 control current 0.261A shades visible dark purple (blue above red by 20+)',
-      (() => { const [r, g, b] = mids.ctrl.match(/\\d+/g).map(Number); return b > r + 20 && mids.ctrl !== '#000000'; })(),
+      (() => { const n = parseInt(mids.ctrl.slice(1), 16); const r = (n >> 16) & 255; const b = n & 255; return b > r + 20 && mids.ctrl !== '#000000'; })(),
       `got ${mids.ctrl} expected dark purple with blue above red by 20+`,
     );
   }
