@@ -24,22 +24,20 @@ export function LiveSchematic({ onOpenCircuits, statusChip }: { onOpenCircuits: 
   const on = st.currentView && !!analog;
   const shadeFor = (el: SchEl): string | null => {
     if (!on || !analog) return null;
+    // Lambalar, butonlar (sınır anahtarları dahil) ve kesiciler muaftır:
+    // özgün renklerini korurlar, akım renklendirmesi almazlar.
+    if (el.kind === 'lamp' || el.kind === 'buttonNC' || el.kind === 'buttonNO' || el.kind === 'fuseControl' || el.kind === 'fusePower') return null;
     let amps = analog.byPair?.[pairKey(el.t1, el.t2)];
     if (amps === undefined) {
       const c = analog.components;
       const up = el.device.toUpperCase();
       switch (el.kind) {
-        case 'fuseControl': amps = c.breakerControl?.amps; break;
-        case 'fusePower': amps = c.breakerMotor?.amps; break;
+        // fuse cases are exempt above and never reach this switch.
         case 'thermalNC': amps = c.termik?.amps; break;
         case 'coil':
           amps = el.device === 'd1' ? c.coilD1?.amps : el.device === 'd2' ? c.coilZR?.amps : c[`coil${up}`]?.amps;
           break;
-        case 'lamp':
-          amps = el.color === 'kırmızı' ? c.extRed?.amps : el.color === 'yeşil' ? c.extGreen?.amps : el.color === 'sarı' ? c.extYellow?.amps : undefined;
-          break;
-        case 'buttonNC':
-        case 'buttonNO': amps = c[`btn${up}`]?.amps; break;
+        // lamp/button cases are exempt above and never reach this switch.
         case 'timerNO':
         case 'timerNC': amps = c.devD2?.amps; break;
         case 'contactNO':
@@ -58,7 +56,7 @@ export function LiveSchematic({ onOpenCircuits, statusChip }: { onOpenCircuits: 
         default: amps = undefined;
       }
     }
-    if (amps === undefined || amps < 0.005) return null;
+    if (amps === undefined) return null;
     return currentShade(amps);
   };
   const motorReading = analog?.components.motor;

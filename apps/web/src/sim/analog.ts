@@ -11,13 +11,14 @@ export function pairKey(a: string, b: string): string {
 }
 
 export function currentShade(amps: number): string {
-  if (amps < 0.005) return '#ffffff';
+  if (amps < 0.005) return '#000000';
   const clamped = Math.min(Math.max(amps, 0), CURRENT_MAX_AMPS);
-  let t = Math.sqrt(clamped / CURRENT_MAX_AMPS);
-  if (amps > 0.001 && t < 0.07) t = 0.07;
-  const r = Math.round(255 + (0x7b - 255) * t);
-  const g = Math.round(255 + (0x2f - 255) * t);
-  const b = Math.round(255 + (0xf7 - 255) * t);
+  // Fourth-root scale: control currents (0.09-0.35 A) land in visible dark
+  // purple instead of near-black, while ordering by absolute amps holds.
+  const t = Math.pow(clamped / CURRENT_MAX_AMPS, 0.25);
+  const r = Math.round(0x7b * t);
+  const g = Math.round(0x2f * t);
+  const b = Math.round(0xf7 * t);
   const hex = (v: number): string => v.toString(16).padStart(2, '0');
   return `#${hex(r)}${hex(g)}${hex(b)}`;
 }

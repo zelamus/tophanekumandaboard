@@ -1010,9 +1010,13 @@ export function Board() {
 
   /* ---- akım ipucu yardımcıları ---- */
 
-  /** etkin bileşenin mor rengi — kapalıyken ya da sıfır akımda null */
+  /** etkin bileşenin mor rengi — kapalıyken ya da sıfır akımda null.
+   *  Lambalar, butonlar, kesiciler, paket şalter ve acil stop renklendirmeden
+   *  muaftır: her zaman kendi özgün renklerini korurlar. */
+  const SHADE_EXEMPT = /^(lamp|ext|btn)/;
   const shadeOfKey = (key: string): string | null => {
     if (!currentView || !analog) return null;
+    if (SHADE_EXEMPT.test(key) || key === 'breakerMotor' || key === 'breakerControl' || key === 'paket' || key === 'estop') return null;
     const r = analog.components[key];
     return r && r.amps > AMP_EPS ? currentShade(r.amps) : null;
   };
