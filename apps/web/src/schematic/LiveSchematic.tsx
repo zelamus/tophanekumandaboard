@@ -24,10 +24,10 @@ export function LiveSchematic({ onOpenCircuits, statusChip }: { onOpenCircuits: 
   const on = st.currentView && !!analog;
   const shadeFor = (el: SchEl): string | null => {
     if (!on || !analog) return null;
-    // Lambalar muaftır: özgün mürekkep rengini korurlar. Butonlar ve
-    // kesiciler çizimde akımlarıyla renklendirilir — basılan buton ve
-    // kapalı kesici, içinden akım geçerken mor görünmelidir.
-    if (el.kind === 'lamp') return null;
+    // Çizimde her eleman akımıyla renklendirilir: basılan buton, kapalı
+    // kesici ve yanan lamba içinden akım geçerken mor görünmelidir.
+    // (Muafiyet yalnızca pano değildir — panoda lambalar/butonlar/kesiciler
+    // özgün renklerini korur.)
     let amps = analog.byPair?.[pairKey(el.t1, el.t2)];
     if (amps === undefined) {
       const c = analog.components;
@@ -42,7 +42,9 @@ export function LiveSchematic({ onOpenCircuits, statusChip }: { onOpenCircuits: 
           break;
         case 'buttonNC':
         case 'buttonNO': amps = c[`btn${up}`]?.amps; break;
-        // lamp case is exempt above and never reaches this switch.
+        case 'lamp':
+          amps = el.color === 'kırmızı' ? c.extRed?.amps : el.color === 'yeşil' ? c.extGreen?.amps : el.color === 'sarı' ? c.extYellow?.amps : undefined;
+          break;
         case 'timerNO':
         case 'timerNC': amps = c.devD2?.amps; break;
         case 'contactNO':

@@ -558,12 +558,27 @@ try {
         contactNOMaxDiff: maxDiff('[data-glyph="iecContactNO"]'),
         contactNCMaxDiff: maxDiff('[data-glyph="iecContactNC"]'),
         thermalMaxDiff: maxDiff('[data-glyph="iecThermalNC"]'),
+        lampMaxDiff: maxDiff('[data-glyph="iecLamp"]'),
+        segBright: [...document.querySelectorAll('.schCur')]
+          .filter((g) => !g.querySelector('[data-glyph]'))
+          .some((g) => [...g.querySelectorAll('path')].some((p) => diffOf(p) > 80)),
+        olLabelDiff: (() => {
+          const els = [...document.querySelectorAll('.schCur text')].filter((t) => t.textContent === 'F4');
+          if (!els.length) return -1;
+          const cs = getComputedStyle(els[0]);
+          const chan = (s) => { const a = s.split(',').map((x) => parseInt(x.replace(/\D/g, ''), 10)); return a.every(Number.isFinite) ? a : null; };
+          const f = chan(cs.fill);
+          return f ? f[2] - f[0] : -1;
+        })(),
       };
     });
     greaterThan('SCHEMATIC.1 at least 3 purple groups in live schematic while running', probe.curCount, 2);
     greaterThan('SCHEMATIC.2 at least 5 schematic paths in purple groups', probe.glyphCount, 4);
     greaterThan('SCHEMATIC.3 at least 5 paths computed purple (blue above red)', probe.purplePaths, 4);
-    eq('SCHEMATIC.3b lamp glyphs never inside purple groups (exempt)', probe.lampInCur, 0);
+    greaterThan('SCHEMATIC.3b lit lamp glyph inside purple group (H2 lit)', probe.lampInCur, 0);
+    greaterThan('SCHEMATIC.3b2 lit lamp paths dark purple (blue-red >20)', probe.lampMaxDiff, 20);
+    eq('SCHEMATIC.3b3 rail segment paths bright purple without glyph wrapper (F3 feed)', probe.segBright, true);
+    greaterThan('SCHEMATIC.3b4 F4 label text purple (blue-red >20)', probe.olLabelDiff, 20);
     greaterThan('SCHEMATIC.3c pressed start button glyph inside purple group', probe.startInCur, 0);
     greaterThan('SCHEMATIC.3d fuse glyphs inside purple groups (F1+F3 feed the circuit)', probe.fuseInCur, 1);
     greaterThan('SCHEMATIC.3e coil glyph inside purple group while energized', probe.coilInCur, 0);
