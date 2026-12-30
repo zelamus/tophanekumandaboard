@@ -532,7 +532,7 @@ try {
       const inCur = (sel) => document.querySelectorAll(`.schCur ${sel}`).length;
       const diffOf = (p) => {
         const cs = getComputedStyle(p);
-        const chan = (s) => { const a = s.split(',').map((x) => parseInt(x, 10)); return a.every(Number.isFinite) ? a : null; };
+        const chan = (s) => { const a = s.split(',').map((x) => parseInt(x.replace(/\D/g, ''), 10)); return a.every(Number.isFinite) ? a : null; };
         const f = chan(cs.fill); const s = chan(cs.stroke);
         const diffs = [];
         if (f) diffs.push(f[2] - f[0]);
@@ -581,7 +581,7 @@ try {
     const stopped = await page.evaluate(() => {
       const diffOf = (p) => {
         const cs = getComputedStyle(p);
-        const chan = (s) => { const a = s.split(',').map((x) => parseInt(x, 10)); return a.every(Number.isFinite) ? a : null; };
+        const chan = (s) => { const a = s.split(',').map((x) => parseInt(x.replace(/\D/g, ''), 10)); return a.every(Number.isFinite) ? a : null; };
         const f = chan(cs.fill); const s = chan(cs.stroke);
         const diffs = [];
         if (f) diffs.push(f[2] - f[0]);
