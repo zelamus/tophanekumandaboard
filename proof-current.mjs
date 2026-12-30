@@ -530,6 +530,16 @@ try {
         if ((f[2] > f[0] + 2) || (s[2] > s[0] + 2)) purplePaths += 1;
       }
       const inCur = (sel) => document.querySelectorAll(`.schCur ${sel}`).length;
+      const diffOf = (p) => {
+        const cs = getComputedStyle(p);
+        const chan = (s) => s.split(',').map((x) => parseInt(x, 10));
+        const f = chan(cs.fill); const s = chan(cs.stroke);
+        return Math.max(f[2] - f[0], s[2] - s[0]);
+      };
+      const maxDiff = (sel) => {
+        const ps = [...document.querySelectorAll(`.schCur ${sel} path`)].slice(0, 40);
+        return ps.length ? Math.max(...ps.map(diffOf)) : -1;
+      };
       return {
         curCount: curs.length,
         glyphCount: paths.length,
@@ -539,18 +549,53 @@ try {
         stopInCur: inCur('[data-glyph="iecStop"]'),
         fuseInCur: inCur('[data-glyph="iecAutoFuse"]'),
         coilInCur: inCur('[data-glyph="iecCoil"]'),
+        fuseMaxDiff: maxDiff('[data-glyph="iecAutoFuse"]'),
+        startMaxDiff: maxDiff('[data-glyph="iecStart"]'),
+        coilMaxDiff: maxDiff('[data-glyph="iecCoil"]'),
+        contactNOMaxDiff: maxDiff('[data-glyph="iecContactNO"]'),
+        contactNCMaxDiff: maxDiff('[data-glyph="iecContactNC"]'),
+        thermalMaxDiff: maxDiff('[data-glyph="iecThermalNC"]'),
       };
     });
     greaterThan('SCHEMATIC.1 at least 3 purple groups in live schematic while running', probe.curCount, 2);
     greaterThan('SCHEMATIC.2 at least 5 schematic paths in purple groups', probe.glyphCount, 4);
     greaterThan('SCHEMATIC.3 at least 5 paths computed purple (blue above red)', probe.purplePaths, 4);
     eq('SCHEMATIC.3b lamp glyphs never inside purple groups (exempt)', probe.lampInCur, 0);
-    eq('SCHEMATIC.3c button glyphs never inside purple groups (exempt)', probe.startInCur + probe.stopInCur, 0);
-    eq('SCHEMATIC.3d fuse glyphs never inside purple groups (exempt)', probe.fuseInCur, 0);
+    greaterThan('SCHEMATIC.3c pressed start button glyph inside purple group', probe.startInCur, 0);
+    greaterThan('SCHEMATIC.3d fuse glyphs inside purple groups (F1+F3 feed the circuit)', probe.fuseInCur, 1);
     greaterThan('SCHEMATIC.3e coil glyph inside purple group while energized', probe.coilInCur, 0);
+    greaterThan('SCHEMATIC.3f F3 fuse paths bright purple at motor current (blue-red >80)', probe.fuseMaxDiff, 80);
+    greaterThan('SCHEMATIC.3g pressed S1E button paths dark purple (blue-red >20)', probe.startMaxDiff, 20);
+    greaterThan('SCHEMATIC.3h K1 coil paths dark purple (blue-red >20)', probe.coilMaxDiff, 20);
+    greaterThan('SCHEMATIC.3i closed K1 NO contact paths bright purple (blue-red >80)', probe.contactNOMaxDiff, 80);
+    check('SCHEMATIC.3j open K1 NC contact paths stay ink (blue-red <=2)', probe.contactNCMaxDiff <= 2, `got diff=${probe.contactNCMaxDiff} expected <=2`);
+    greaterThan('SCHEMATIC.3k OL 95-96 contact paths dark purple (blue-red >20)', probe.thermalMaxDiff, 20);
   }
   await screenshot('t5-schematic-running.png', 'SCHEMATIC.4');
   await releaseBtn('b2');
+  {
+    // Released: start button dead (ink), F3 no longer bright (lamp-only remainder).
+    const stopped = await page.evaluate(() => {
+      const diffOf = (p) => {
+        const cs = getComputedStyle(p);
+        const chan = (s) => s.split(',').map((x) => parseInt(x, 10));
+        const f = chan(cs.fill); const s = chan(cs.stroke);
+        return Math.max(f[2] - f[0], s[2] - s[0]);
+      };
+      const maxDiff = (sel) => {
+        const ps = [...document.querySelectorAll(`.schCur ${sel} path`)].slice(0, 40);
+        return ps.length ? Math.max(...ps.map(diffOf)) : -1;
+      };
+      return {
+        startMaxDiff: maxDiff('[data-glyph="iecStart"]'),
+        fuseMaxDiff: maxDiff('[data-glyph="iecAutoFuse"]'),
+        contactNOMaxDiff: maxDiff('[data-glyph="iecContactNO"]'),
+      };
+    });
+    check('SCHEMATIC.4b released S1E button paths back to ink (blue-red <=2)', stopped.startMaxDiff <= 2, `got diff=${stopped.startMaxDiff} expected <=2`);
+    check('SCHEMATIC.4c F3 fuse paths no longer bright after release (blue-red <80)', stopped.fuseMaxDiff < 80, `got diff=${stopped.fuseMaxDiff} expected <80`);
+    check('SCHEMATIC.4d K1 NO contact paths back to ink after release (blue-red <=2)', stopped.contactNOMaxDiff <= 2, `got diff=${stopped.contactNOMaxDiff} expected <=2`);
+  }
   await setCurrent(false);
   await sleep(400);
   {
