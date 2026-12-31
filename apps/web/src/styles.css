@@ -3608,8 +3608,8 @@ kbd {
   width: 160px;
   height: 8px;
   border-radius: 4px;
-  /* Stops are currentShade(a) at 0/5/10/15/20 A: t = sqrt(A/20), RGB lerps in t. */
-  background: linear-gradient(to right, #ffffff 0%, #bd97fb 25%, #a26cf9 50%, #8d4bf8 75%, #7b2ff7 100%);
+  /* Stops are currentShade(a) at 0/5/10/15/20 A: t = (A/20)^0.25, black to purple. */
+  background: linear-gradient(to right, #000000 0%, #5721af 25%, #6728d0 50%, #722ce6 75%, #7b2ff7 100%);
   border: 1px solid var(--apple-border-strong);
 }
 
@@ -3624,6 +3624,8 @@ kbd {
 
 .schCur path[fill="#000"] { fill: var(--sch); stroke: none; }
 .schCur [fill="#1c1c1e"] { fill: var(--sch); }
+/* Clean glyphs: filled shapes inherit fill from a wrapping g[fill=INK]. */
+.schCur g[fill="#1c1c1e"] path { fill: var(--sch); }
 .schCur path:not([fill="#000"]):not([fill="#efe9d6"]), .schCur rect, .schCur circle, .schCur line { stroke: var(--sch); }
 .schCur path[fill="#efe9d6"] { stroke: none; }
 

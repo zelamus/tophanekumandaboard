@@ -300,11 +300,10 @@ try {
     check('T4.4 sup.Rc-b1.c1 stroke is NOT #b71c1c', !(stroke ?? '').toLowerCase().includes('#b71c1c'), `got=${stroke} expected NOT #b71c1c`);
   }
   {
-    const r = await comp('extRed');
-    const expected = await shade(r?.amps);
     const fill = await page.evaluate(() => window.__pf.lensRedFill());
     console.log('INFO [T4] lens selector used: circle[cx="1176"][cy="464"][r="12"]');
-    eqColor('T4.5 ext red lens fill equals currentShade(extRed amps)', fill, expected);
+    // Lamps are exempt from current coloring: lit lens keeps shade(#c8352b, +0.3).
+    eqColor('T4.5 ext red lens fill is original lit shade (lamp exempt)', fill, 'rgb(217,114,107)');
   }
   // Hover with a real mouse move.
   {
@@ -351,7 +350,7 @@ try {
       const [a, b] = t4SeriesPairs[i];
       const cr = await cablePair(a, b);
       lessThan(`T4.7 cable ${t4SeriesLabels[i]} amps <0.01 while b1 held`, cr?.analog?.amps, 0.01);
-      eqColor(`T4.7 cable ${t4SeriesLabels[i]} stroke #ffffff while b1 held`, cr?.stroke, '#ffffff');
+      eqColor(`T4.7 cable ${t4SeriesLabels[i]} stroke #000000 while b1 held`, cr?.stroke, '#000000');
     }
   }
   await releaseBtn('b1');
@@ -474,6 +473,34 @@ try {
     approx('T5.7 paket amps approx motor amps +/-1.5', (await comp('paket'))?.amps, t5Motor?.amps, 1.5);
     approx('T5.7 estop amps approx motor amps +/-1.5', (await comp('estop'))?.amps, t5Motor?.amps, 1.5);
     greaterThan('T5.8 termik volts >180', (await comp('termik'))?.volts, 180);
+    // Exempt parts keep original colors while carrying current: b2 cap stays
+    // its body green, the lit green lens keeps its lit shade, ctrl panel
+    // lamp keeps its own color. None may take the purple shade.
+    const exemptProbe = await page.evaluate(() => {
+      const lens = document.querySelector('circle[cx="1216"][cy="464"][r="12"]');
+      const uses = [...document.querySelectorAll('use[href="#bt"]')];
+      const lpUses = [...document.querySelectorAll('use[href="#lp"]')];
+      return {
+        greenLensFill: lens ? (lens.getAttribute('fill') ?? getComputedStyle(lens).fill) : null,
+        btColors: uses.map((u) => u.getAttribute('color')),
+        lpColors: lpUses.map((u) => u.getAttribute('color')),
+      };
+    });
+    eqColor('T5.8b green lens keeps original lit shade (lamp exempt)', exemptProbe.greenLensFill, 'rgb(109,187,132)');
+    // Exact expected colors: off lamps take shade(color, -0.52); ctrl lamp is
+    // lit in T5 (sup.Rc live). Any purple tint, intermediate or max, fails.
+    const darkened = ['rgb(104,10,13)', 'rgb(11,86,36)', 'rgb(115,78,12)', 'rgb(104,10,13)', 'rgb(116,116,116)'];
+    const lpExpected = ['#d9141c', '#17b34a', '#f0a21a', '#d9141c', '#f2f2f2'];
+    check(
+      'T5.8c button caps equal exact body colors (button exempt)',
+      exemptProbe.btColors.length === 4 && exemptProbe.btColors.every((c, i) => c === ['#d9141c', '#1f9a77', '#d9141c', '#1f9a77'][i]),
+      `got btColors=${JSON.stringify(exemptProbe.btColors)} expected ["#d9141c","#1f9a77","#d9141c","#1f9a77"]`,
+    );
+    check(
+      'T5.8d panel lamps equal exact lit/darkened colors (lamp exempt)',
+      exemptProbe.lpColors.length === 5 && exemptProbe.lpColors.every((c, i) => c === lpExpected[i] || c === darkened[i]),
+      `got lpColors=${JSON.stringify(exemptProbe.lpColors)} expected lit colors or their -0.52 darkened shades, index by index`,
+    );
   }
   await screenshot('t5-running.png', 'T5.9');
   await releaseBtn('b2');
@@ -502,14 +529,94 @@ try {
         // Purple shade has blue above red; ink has r == g == b.
         if ((f[2] > f[0] + 2) || (s[2] > s[0] + 2)) purplePaths += 1;
       }
-      return { curCount: curs.length, glyphCount: paths.length, purplePaths };
+      const inCur = (sel) => document.querySelectorAll(`.schCur ${sel}`).length;
+      const diffOf = (p) => {
+        const cs = getComputedStyle(p);
+        const chan = (s) => { const a = s.split(',').map((x) => parseInt(x.replace(/\D/g, ''), 10)); return a.every(Number.isFinite) ? a : null; };
+        const f = chan(cs.fill); const s = chan(cs.stroke);
+        const diffs = [];
+        if (f) diffs.push(f[2] - f[0]);
+        if (s) diffs.push(s[2] - s[0]);
+        return diffs.length ? Math.max(...diffs) : -1;
+      };
+      const maxDiff = (sel) => {
+        const ps = [...document.querySelectorAll(`.schCur ${sel} path`)].slice(0, 40);
+        return ps.length ? Math.max(...ps.map(diffOf)) : -1;
+      };
+      return {
+        curCount: curs.length,
+        glyphCount: paths.length,
+        purplePaths,
+        lampInCur: inCur('[data-glyph="iecLamp"]'),
+        startInCur: inCur('[data-glyph="iecStart"]'),
+        stopInCur: inCur('[data-glyph="iecStop"]'),
+        fuseInCur: inCur('[data-glyph="iecAutoFuse"]'),
+        coilInCur: inCur('[data-glyph="iecCoil"]'),
+        fuseMaxDiff: maxDiff('[data-glyph="iecAutoFuse"]'),
+        startMaxDiff: maxDiff('[data-glyph="iecStart"]'),
+        coilMaxDiff: maxDiff('[data-glyph="iecCoil"]'),
+        contactNOMaxDiff: maxDiff('[data-glyph="iecContactNO"]'),
+        contactNCMaxDiff: maxDiff('[data-glyph="iecContactNC"]'),
+        thermalMaxDiff: maxDiff('[data-glyph="iecThermalNC"]'),
+        lampMaxDiff: maxDiff('[data-glyph="iecLamp"]'),
+        segBright: [...document.querySelectorAll('.schCur')]
+          .filter((g) => !g.querySelector('[data-glyph]'))
+          .some((g) => [...g.querySelectorAll('path')].some((p) => diffOf(p) > 80)),
+        olLabelDiff: (() => {
+          const els = [...document.querySelectorAll('.schCur text')].filter((t) => t.textContent === 'F4');
+          if (!els.length) return -1;
+          const cs = getComputedStyle(els[0]);
+          const chan = (s) => { const a = s.split(',').map((x) => parseInt(x.replace(/\D/g, ''), 10)); return a.every(Number.isFinite) ? a : null; };
+          const f = chan(cs.fill);
+          return f ? f[2] - f[0] : -1;
+        })(),
+      };
     });
     greaterThan('SCHEMATIC.1 at least 3 purple groups in live schematic while running', probe.curCount, 2);
     greaterThan('SCHEMATIC.2 at least 5 schematic paths in purple groups', probe.glyphCount, 4);
     greaterThan('SCHEMATIC.3 at least 5 paths computed purple (blue above red)', probe.purplePaths, 4);
+    greaterThan('SCHEMATIC.3b lit lamp glyph inside purple group (H2 lit)', probe.lampInCur, 0);
+    greaterThan('SCHEMATIC.3b2 lit lamp paths dark purple (blue-red >20)', probe.lampMaxDiff, 20);
+    eq('SCHEMATIC.3b3 rail segment paths bright purple without glyph wrapper (F3 feed)', probe.segBright, true);
+    greaterThan('SCHEMATIC.3b4 F4 label text purple (blue-red >20)', probe.olLabelDiff, 20);
+    greaterThan('SCHEMATIC.3c pressed start button glyph inside purple group', probe.startInCur, 0);
+    greaterThan('SCHEMATIC.3d fuse glyphs inside purple groups (F1+F3 feed the circuit)', probe.fuseInCur, 1);
+    greaterThan('SCHEMATIC.3e coil glyph inside purple group while energized', probe.coilInCur, 0);
+    greaterThan('SCHEMATIC.3f F3 fuse paths bright purple at motor current (blue-red >80)', probe.fuseMaxDiff, 80);
+    greaterThan('SCHEMATIC.3g pressed S1E button paths dark purple (blue-red >20)', probe.startMaxDiff, 20);
+    greaterThan('SCHEMATIC.3h K1 coil paths dark purple (blue-red >20)', probe.coilMaxDiff, 20);
+    greaterThan('SCHEMATIC.3i closed K1 NO contact paths bright purple (blue-red >80)', probe.contactNOMaxDiff, 80);
+    check('SCHEMATIC.3j open K1 NC contact paths stay ink (blue-red <=2)', probe.contactNCMaxDiff <= 2, `got diff=${probe.contactNCMaxDiff} expected <=2`);
+    greaterThan('SCHEMATIC.3k OL 95-96 contact paths dark purple (blue-red >20)', probe.thermalMaxDiff, 20);
   }
   await screenshot('t5-schematic-running.png', 'SCHEMATIC.4');
   await releaseBtn('b2');
+  {
+    // Released: start button dead (ink), F3 no longer bright (lamp-only remainder).
+    const stopped = await page.evaluate(() => {
+      const diffOf = (p) => {
+        const cs = getComputedStyle(p);
+        const chan = (s) => { const a = s.split(',').map((x) => parseInt(x.replace(/\D/g, ''), 10)); return a.every(Number.isFinite) ? a : null; };
+        const f = chan(cs.fill); const s = chan(cs.stroke);
+        const diffs = [];
+        if (f) diffs.push(f[2] - f[0]);
+        if (s) diffs.push(s[2] - s[0]);
+        return diffs.length ? Math.max(...diffs) : -1;
+      };
+      const maxDiff = (sel) => {
+        const ps = [...document.querySelectorAll(`.schCur ${sel} path`)].slice(0, 40);
+        return ps.length ? Math.max(...ps.map(diffOf)) : -1;
+      };
+      return {
+        startMaxDiff: maxDiff('[data-glyph="iecStart"]'),
+        fuseMaxDiff: maxDiff('[data-glyph="iecAutoFuse"]'),
+        contactNOMaxDiff: maxDiff('[data-glyph="iecContactNO"]'),
+      };
+    });
+    check('SCHEMATIC.4b released S1E button paths back to ink (blue-red <=2)', stopped.startMaxDiff <= 2, `got diff=${stopped.startMaxDiff} expected <=2`);
+    check('SCHEMATIC.4c F3 fuse paths no longer bright after release (blue-red <80)', stopped.fuseMaxDiff < 80, `got diff=${stopped.fuseMaxDiff} expected <80`);
+    check('SCHEMATIC.4d K1 NO contact paths back to ink after release (blue-red <=2)', stopped.contactNOMaxDiff <= 2, `got diff=${stopped.contactNOMaxDiff} expected <=2`);
+  }
   await setCurrent(false);
   await sleep(400);
   {
@@ -549,14 +656,14 @@ try {
       ['c1.x2.b', 'sup.V'],
       ['c1.x3.b', 'sup.W'],
     ];
-    let whiteCount = 0;
+    let blackCount = 0;
     const strokes = [];
     for (const [a, b] of powerPairs) {
       const stroke = await strokeOf(a, b);
       strokes.push(`${a}-${b}:${stroke}`);
-      if ((stroke ?? '').toLowerCase() === '#ffffff') whiteCount += 1;
+      if ((stroke ?? '').toLowerCase() === '#000000') blackCount += 1;
     }
-    check("T6.3 at least 3 power-path strokes '#ffffff' while b1 held", whiteCount >= 3, `got whiteCount=${whiteCount} strokes=${JSON.stringify(strokes)} expected>=3`);
+    check("T6.3 at least 3 power-path strokes '#000000' while b1 held", blackCount >= 3, `got blackCount=${blackCount} strokes=${JSON.stringify(strokes)} expected>=3`);
   }
   await screenshot('t6-stopped.png', 'T6.4');
   await releaseBtn('b1');
@@ -946,6 +1053,25 @@ try {
     eq('SOLVER.3 neutral-first cable dir -1 (flow b to a)', out?.cables?.n1?.dir, -1);
     greaterThan('SOLVER.3 neutral-first cable amps >400', out?.cables?.n1?.amps, 400);
     greaterThan('SOLVER.3 byPair sup.Mp|sup.Rc amps >400', out?.byPair?.['sup.Mp|sup.Rc'], 400);
+    const shades = await page.evaluate(async () => {
+      const { currentShade } = await import('/src/sim/analog.ts');
+      return { zero: currentShade(0), tiny: currentShade(0.004), max: currentShade(20), over: currentShade(1150) };
+    });
+    eqColor("SOLVER.4 currentShade(0) is '#000000'", shades.zero, '#000000');
+    eqColor("SOLVER.4 currentShade(0.004) is '#000000'", shades.tiny, '#000000');
+    eqColor("SOLVER.4 currentShade(20) is '#7b2ff7'", shades.max, '#7b2ff7');
+    eqColor("SOLVER.4 currentShade(1150) clamps to '#7b2ff7'", shades.over, '#7b2ff7');
+    const mids = await page.evaluate(async () => {
+      const { currentShade } = await import('/src/sim/analog.ts');
+      return { a5: currentShade(5), a10: currentShade(10), ctrl: currentShade(0.261) };
+    });
+    eqColor("SOLVER.4 currentShade(5) is '#5721af'", mids.a5, '#5721af');
+    eqColor("SOLVER.4 currentShade(10) is '#6728d0'", mids.a10, '#6728d0');
+    check(
+      'SOLVER.4 control current 0.261A shades visible dark purple (blue above red by 20+)',
+      (() => { const n = parseInt(mids.ctrl.slice(1), 16); const r = (n >> 16) & 255; const b = n & 255; return b > r + 20 && mids.ctrl !== '#000000'; })(),
+      `got ${mids.ctrl} expected dark purple with blue above red by 20+`,
+    );
   }
 
   /* ================= MOBILE ================= */

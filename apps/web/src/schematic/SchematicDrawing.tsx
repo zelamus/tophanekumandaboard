@@ -1396,9 +1396,11 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
           <path d={`M ${x} ${hBoxCy - 8} h -10 v 16 h 10`} stroke={INK} strokeWidth={SW} fill="none" />
         </>
       ))}
-      {T(x + 7, hBoxTop - 6, '1', 'start', 12)}
-      {T(x + 7, hBoxBot + 36, '2', 'start', 12)}
-      {T(x - 25, hBoxCy + 4, 'F4', 'end', 13)}
+      {schCurWrap(termikShadeNow, (<>
+        {T(x + 7, hBoxTop - 6, '1', 'start', 12)}
+        {T(x + 7, hBoxBot + 36, '2', 'start', 12)}
+        {T(x - 25, hBoxCy + 4, 'F4', 'end', 13)}
+      </>))}
     </g>
   );
   const belowY = showOL ? olBot : poleBot;
@@ -1557,13 +1559,13 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
   if (main && main.els.length > 0) {
     els.push(
       <g key="iec-main">
-        <path d={`M ${mainX} ${L1Y} V ${mainRows[0].top} M ${mainX} ${mainBottom} V ${nY}`} stroke={INK} strokeWidth={SW} fill="none" />
+        {schCurWrap(shadeForEl?.(mainRows[0].el) ?? null, (<path d={`M ${mainX} ${L1Y} V ${mainRows[0].top} M ${mainX} ${mainBottom} V ${nY}`} stroke={INK} strokeWidth={SW} fill="none" />))}
         <circle cx={mainX} cy={L1Y} r={3.2} fill={INK} stroke="none" />
         <circle cx={mainX} cy={nY} r={3.2} fill={INK} stroke="none" />
         {mainRows.slice(1).map((r, i) =>
-          r.top > mainRows[i].bot ? (
+          r.top > mainRows[i].bot ? schCurWrap(shadeForEl?.(r.el) ?? null, (
             <path key={`iec-main-gap-${i}`} d={`M ${mainX} ${mainRows[i].bot} V ${r.top}`} stroke={INK} strokeWidth={SW} fill="none" />
-          ) : null,
+          )) : null,
         )}
         {mainRows.map((r, i) => slotGlyph(r.el, mainX, r.top, r.bot, r.gh, `iec-main-${i}-${r.el.key}`))}
       </g>,
@@ -1609,10 +1611,10 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
     const maxX = Math.max(...L.lanes.map((l) => l.x));
     els.push(
       <g key={`iec-lampgrp-${gi}`}>
-        <path d={`M ${g.x} ${L1Y} V ${fuseTop}`} stroke={INK} strokeWidth={SW} fill="none" />
+        {schCurWrap(shadeForEl?.(f2El) ?? null, (<path d={`M ${g.x} ${L1Y} V ${fuseTop}`} stroke={INK} strokeWidth={SW} fill="none" />))}
         <circle cx={g.x} cy={L1Y} r={3.2} fill={INK} stroke="none" />
         {iecGlyph(f2El, g.x, fuseTop, fuseBot, `iec-f2-${gi}`)}
-        <path d={`M ${minX} ${fuseBot + 10} H ${maxX}`} stroke={INK} strokeWidth={SW} fill="none" />
+        {schCurWrap(shadeForEl?.(f2El) ?? null, (<path d={`M ${minX} ${fuseBot + 10} H ${maxX}`} stroke={INK} strokeWidth={SW} fill="none" />))}
         <circle cx={g.x} cy={fuseBot + 10} r={3.2} fill={INK} stroke="none" />
         {L.lanes.map((lane, li) => {
           // Spine segments only in the gaps between glyph rows. The glyph
@@ -1624,7 +1626,7 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
           ].join(' ');
           return (
             <g key={`iec-lane-${gi}-${li}`}>
-              <path d={spine} stroke={INK} strokeWidth={SW} fill="none" />
+              {schCurWrap(shadeForEl?.(lane.rows[0]?.el) ?? null, (<path d={spine} stroke={INK} strokeWidth={SW} fill="none" />))}
               <circle cx={lane.x} cy={nY} r={3.2} fill={INK} stroke="none" />
               {lane.rows.map((r, j) => iecGlyph(r.el, lane.x, r.top, r.bot, `iec-lamp-${gi}-${li}-${j}-${r.el.key}`))}
             </g>
@@ -1719,11 +1721,11 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
                   <g key={kk}>
                     {!suppressFuse && (
                       <>
-                        <path d={`M ${f.x} ${phaseY} V ${fuseGTop}`} stroke={INK} strokeWidth={SW} fill="none" />
+                        {schCurWrap(motorShadeNow, (<path d={`M ${f.x} ${phaseY} V ${fuseGTop}`} stroke={INK} strokeWidth={SW} fill="none" />))}
                         <circle cx={f.x} cy={phaseY} r={3.2} fill={INK} stroke="none" />
                       </>
                     )}
-                    {suppressFuse && <path d={`M ${f.x} ${L1Y} V ${fuseGTop}`} stroke={INK} strokeWidth={SW} fill="none" />}
+                    {suppressFuse && schCurWrap(motorShadeNow, (<path d={`M ${f.x} ${L1Y} V ${fuseGTop}`} stroke={INK} strokeWidth={SW} fill="none" />))}
                     {fuseEl && !suppressFuse ? (
                       <>
                         {iecGlyph(
@@ -1794,7 +1796,7 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
               const cols = flat.filter((f) => f.col.motorTerm === t);
               return (
                 <g key={`iec-mm-${t}`}>
-                  {cols.map((f) => (
+                  {cols.map((f) => schCurWrap(motorShadeNow, (
                     <path
                       key={`iec-mmw-${f.groupIdx}-${f.colIdxInGroup}`}
                       d={`M ${f.x} ${poleBot} V ${my} H ${tx}`}
@@ -1802,9 +1804,9 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
                       strokeWidth={SW}
                       fill="none"
                     />
-                  ))}
+                  )))}
                   {cols.length > 0 && <circle cx={tx} cy={my} r={3.2} fill={INK} stroke="none" />}
-                  {showOL && <path d={`M ${tx} ${my} V ${olY}`} stroke={INK} strokeWidth={SW} fill="none" />}
+                  {showOL && schCurWrap(termikShadeNow, (<path d={`M ${tx} ${my} V ${olY}`} stroke={INK} strokeWidth={SW} fill="none" />))}
                 </g>
               );
             })}
@@ -1819,7 +1821,7 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
               const busY = fuseBot + 12 + revHeaterShift;
               return (
                 <>
-                  <path d={`M ${feedX} ${L1Y} V ${fuseGTop}`} stroke={INK} strokeWidth={SW} fill="none" />
+                  {schCurWrap(fuseEl ? (shadeForEl?.(fuseEl) ?? motorShadeNow) : motorShadeNow, (<path d={`M ${feedX} ${L1Y} V ${fuseGTop}`} stroke={INK} strokeWidth={SW} fill="none" />))}
                   <circle cx={feedX} cy={L1Y} r={3.2} fill={INK} stroke="none" />
                   {fuseEl &&
                     iecGlyph(
@@ -1831,8 +1833,8 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
                     )}
                   {windHeaterIEC ? (
                     <>
-                      <path d={`M ${feedX} ${fuseGBot} V ${hBoxTop}`} stroke={INK} strokeWidth={SW} fill="none" />
-                      <path d={`M ${feedX} ${hBoxBot} V ${busY}`} stroke={INK} strokeWidth={SW} fill="none" />
+                      {schCurWrap(termikShadeNow, (<path d={`M ${feedX} ${fuseGBot} V ${hBoxTop}`} stroke={INK} strokeWidth={SW} fill="none" />))}
+                      {schCurWrap(motorShadeNow, (<path d={`M ${feedX} ${hBoxBot} V ${busY}`} stroke={INK} strokeWidth={SW} fill="none" />))}
                     </>
                   ) : (
                     <path d={`M ${feedX} ${fuseGBot} V ${busY}`} stroke={INK} strokeWidth={SW} fill="none" />
@@ -1867,7 +1869,7 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
                     const cols = flat.filter((f) => f.col.motorTerm === t);
                     return (
                       <g key={`iec-wm-${t}`}>
-                        {cols.map((f) => (
+                        {cols.map((f) => schCurWrap(motorShadeNow, (
                           <path
                             key={`iec-wmw-${f.groupIdx}-${f.colIdxInGroup}`}
                             d={`M ${f.x} ${poleBot} V ${my} H ${tx}`}
@@ -1875,9 +1877,9 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
                             strokeWidth={SW}
                             fill="none"
                           />
-                        ))}
+                        )))}
                         {cols.length > 0 && <circle cx={tx} cy={my} r={3.2} fill={INK} stroke="none" />}
-                        <path d={`M ${tx} ${my} V ${wsTop}`} stroke={INK} strokeWidth={SW} fill="none" />
+                        {schCurWrap(motorShadeNow, (<path d={`M ${tx} ${my} V ${wsTop}`} stroke={INK} strokeWidth={SW} fill="none" />))}
                       </g>
                     );
                   })}
@@ -1899,13 +1901,11 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
                 <g key={`iec-pow-${f.groupIdx}-${f.colIdxInGroup}-${f.flatIdx}`}>
                   {feeds && !suppressFuse && (
                     <>
-                      <path d={`M ${f.x} ${phaseY} V ${fuseGTop}`} stroke={INK} strokeWidth={SW} fill="none" />
+                      {schCurWrap(motorShadeNow, (<path d={`M ${f.x} ${phaseY} V ${fuseGTop}`} stroke={INK} strokeWidth={SW} fill="none" />))}
                       <circle cx={f.x} cy={phaseY} r={3.2} fill={INK} stroke="none" />
                     </>
                   )}
-                  {feeds && suppressFuse && (
-                    <path d={`M ${f.x} ${L1Y} V ${fuseGTop}`} stroke={INK} strokeWidth={SW} fill="none" />
-                  )}
+                  {feeds && suppressFuse && schCurWrap(motorShadeNow, (<path d={`M ${f.x} ${L1Y} V ${fuseGTop}`} stroke={INK} strokeWidth={SW} fill="none" />))}
                   {fuseEl && feeds && !suppressFuse ? (
                     <>
                       {iecGlyph(
@@ -1921,18 +1921,15 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
                       )}
                       {windHeaterIEC ? (
                         <>
-                          <path d={`M ${f.x} ${fuseGBot} V ${hBoxTop}`} stroke={INK} strokeWidth={SW} fill="none" />
-                          <path d={`M ${f.x} ${hBoxBot} V ${poleTop}`} stroke={INK} strokeWidth={SW} fill="none" />
+                          {schCurWrap(termikShadeNow, (<path d={`M ${f.x} ${fuseGBot} V ${hBoxTop}`} stroke={INK} strokeWidth={SW} fill="none" />))}
+                          {schCurWrap(motorShadeNow, (<path d={`M ${f.x} ${hBoxBot} V ${poleTop}`} stroke={INK} strokeWidth={SW} fill="none" />))}
                         </>
                       ) : (
-                        poleTop > fuseGBot && <path d={`M ${f.x} ${fuseGBot} V ${poleTop}`} stroke={INK} strokeWidth={SW} fill="none" />
+                        poleTop > fuseGBot && schCurWrap(motorShadeNow, (<path d={`M ${f.x} ${fuseGBot} V ${poleTop}`} stroke={INK} strokeWidth={SW} fill="none" />))
                       )}
                     </>
-                  ) : tapCol ? (
-                    <path d={`M ${f.x} ${tapNodeY} V ${poleTop}`} stroke={INK} strokeWidth={SW} fill="none" />
-                  ) : (
-                    <path d={`M ${f.x} ${fuseGTop} V ${poleTop}`} stroke={INK} strokeWidth={SW} fill="none" />
-                  )}
+                  ) : tapCol ? schCurWrap(motorShadeNow, (<path d={`M ${f.x} ${tapNodeY} V ${poleTop}`} stroke={INK} strokeWidth={SW} fill="none" />))
+                  : schCurWrap(motorShadeNow, (<path d={`M ${f.x} ${fuseGTop} V ${poleTop}`} stroke={INK} strokeWidth={SW} fill="none" />))}
                   {poleEl ? (
                     slotGlyph(
                       { ...poleEl, refIec: f.colIdxInGroup === 0 ? poleEl.refIec : '' },
@@ -1945,14 +1942,9 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
                   ) : (
                     <path d={`M ${f.x} ${poleTop} V ${poleBot}`} stroke={INK} strokeWidth={SW} fill="none" />
                   )}
-                  {windSingleIEC ? (
-                    // Straight down into the winding stack: no jog, as in the book.
-                    <path d={`M ${f.x} ${poleBot} V ${wsTop}`} stroke={INK} strokeWidth={SW} fill="none" />
-                  ) : showOL ? (
-                    <path d={`M ${f.x} ${poleBot} V ${olY}`} stroke={INK} strokeWidth={SW} fill="none" />
-                  ) : (
-                    <path d={`M ${f.x} ${poleBot} V ${belowY}`} stroke={INK} strokeWidth={SW} fill="none" />
-                  )}
+                  {windSingleIEC ? schCurWrap(motorShadeNow, (<path d={`M ${f.x} ${poleBot} V ${wsTop}`} stroke={INK} strokeWidth={SW} fill="none" />))
+                  : showOL ? schCurWrap(termikShadeNow, (<path d={`M ${f.x} ${poleBot} V ${olY}`} stroke={INK} strokeWidth={SW} fill="none" />))
+                  : schCurWrap(motorShadeNow, (<path d={`M ${f.x} ${poleBot} V ${belowY}`} stroke={INK} strokeWidth={SW} fill="none" />))}
                 </g>
               );
             })}
@@ -1990,12 +1982,14 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
                       <path d={`M ${tx} ${hyMid - 8} h -10 v 16 h 10`} stroke={INK} strokeWidth={SW} fill="none" />
                     </>
                   ))}
-                  {T(tx + 7, olY - 10, `${2 * pIdx + 1}`, 'start')}
-                  {T(tx + 7, olBot + 17, `${2 * pIdx + 2}`, 'start')}
+                  {schCurWrap(termikShadeNow, (<>
+                    {T(tx + 7, olY - 10, `${2 * pIdx + 1}`, 'start')}
+                    {T(tx + 7, olBot + 17, `${2 * pIdx + 2}`, 'start')}
+                  </>))}
                 </g>
               );
             })}
-            {T(Math.min(...terms.map((t) => termX.get(t) ?? centerX)) - 34, olY + olH / 2 + 5, 'F4', 'end')}
+            {schCurWrap(termikShadeNow, (<>{T(Math.min(...terms.map((t) => termX.get(t) ?? centerX)) - 34, olY + olH / 2 + 5, 'F4', 'end')}</>))}
           </g>
         )}
         {windCols.length > 0 && windStacksIEC(windCols, nY, wsTop)}
@@ -2010,7 +2004,7 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
                 {terms.map((t, i) => {
                   const tx = termX.get(t) ?? centerX;
                   const [tipX, tipY] = pm.topTip(i);
-                  return (
+                  return schCurWrap(motorShadeNow, (
                     <path
                       key={`iec-mw-${t}`}
                       d={`M ${tx} ${belowY} V ${jogY} H ${tipX} V ${tipY}`}
@@ -2018,7 +2012,7 @@ function renderIEC(sch: Schematic): { node: ReactNode; w: number; h: number } {
                       strokeWidth={SW}
                       fill="none"
                     />
-                  );
+                  ));
                 })}
                 {pm.node}
                 {T(motorX - pm.ringR - 6, motorMy + 5, 'M1', 'end')}
@@ -2399,12 +2393,12 @@ function renderANSI(sch: Schematic): { node: ReactNode; w: number; h: number } {
                   />
                 ))}
                 {cols.length > 0 && <circle cx={tx} cy={my} r={3.2} fill={INK} stroke="none" />}
-                <path
+                {schCurWrap(showOLA ? termikShadeNow : motorShadeNow, (<path
                   d={`M ${tx} ${my} V ${showOLA ? olYA : belowYA}`}
                   stroke={INK}
                   strokeWidth={SW}
                   fill="none"
-                />
+                />))}
               </g>
             );
           })}
@@ -2439,7 +2433,7 @@ function renderANSI(sch: Schematic): { node: ReactNode; w: number; h: number } {
                     ))}
                   </>
                 ))}
-                {T(boxL - 8, olYA + 25, 'OL', 'end')}
+                {schCurWrap(termikShadeNow, (<>{T(boxL - 8, olYA + 25, 'OL', 'end')}</>))}
               </g>
             );
           })()}
@@ -2455,7 +2449,7 @@ function renderANSI(sch: Schematic): { node: ReactNode; w: number; h: number } {
               <g key="ansi-motor">
                 {wires.map(({ x, i, key }) => {
                   const [tipX, tipY] = pm.topTip(i);
-                  return (
+                  return schCurWrap(motorShadeNow, (
                     <path
                       key={`ansi-mw-${key}`}
                       d={`M ${x} ${belowYA} V ${jogY} H ${tipX} V ${tipY}`}
@@ -2463,7 +2457,7 @@ function renderANSI(sch: Schematic): { node: ReactNode; w: number; h: number } {
                       strokeWidth={SW}
                       fill="none"
                     />
-                  );
+                  ));
                 })}
                 {pm.node}
                 {T(mx - pm.ringR - 6, motorMyA + 5, 'M1', 'end')}
